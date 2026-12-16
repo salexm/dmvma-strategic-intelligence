@@ -1,0 +1,179 @@
+"""Schema tests: DDL compiles, the migration matches the models, constraints hold."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.schema import CreateTable
+
+from dmvma_intel.models import Base
+
+BACKEND = Path(__file__).resolve().parents[1]
+VERSIONS = BACKEND / "alembic" / "versions"
+
+
+def _load_initial_migration():
+    path = next(VERSIONS.glob("*_initial_schema.py"))
+    spec = importlib.util.spec_from_file_location("initial_schema", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _alembic_config(url: str) -> Config:
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    return cfg
+
+
+# --- Unit (no database) ------------------------------------------------------------------
+
+
+def test_all_tables_compile_for_postgres() -> None:
+    for table in Base.metadata.sorted_tables:
+        ddl = str(CreateTable(table).compile(dialect=postgresql.dialect()))
+        assert table.name in ddl
+
+
+def test_rls_covers_every_table() -> None:
+    migration = _load_initial_migration()
+    assert set(Base.metadata.tables) <= set(migration.RLS_TABLES)
+
+
+# --- Integration (dedicated test database) ------------------------------------------------
+
+
+CHECK_VIOLATION, FK_VIOLATION, UNIQUE_VIOLATION = "23514", "23503", "23505"
+
+
+def _sqlstate(exc: DBAPIError) -> str | None:
+    """Postgres SQLSTATE from the driver error (pg8000 reports some constraint
+    violations as ProgrammingError, so we assert on the precise code instead)."""
+    details = exc.orig.args[0] if exc.orig is not None and exc.orig.args else None
+    return details.get("C") if isinstance(details, dict) else None
+
+
+@pytest.fixture(scope="module")
+def _schema(pg_url: str):
+    cfg = _alembic_config(pg_url)
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    engine = create_engine(pg_url)
+    yield engine
+    engine.dispose()
+    command.downgrade(cfg, "base")
+
+
+@pytest.fixture
+def migrated(_schema):
+    yield _schema
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with _schema.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.mark.integration
+def test_migration_matches_models_exactly(migrated) -> None:
+    with migrated.connect() as conn:
+        diffs = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert diffs == []
+
+
+@pytest.mark.integration
+def test_rls_enabled_on_all_tables(migrated) -> None:
+    with migrated.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT relname, relrowsecurity FROM pg_class "
+            "WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace"
+        )).all()
+    assert rows, "no tables found"
+    assert all(enabled for _, enabled in rows), rows
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "INSERT INTO organizations (canonical_name, normalized_name, tier) "
+        "VALUES ('Org', 'org', 'not_a_tier')",
+        "INSERT INTO organizations (canonical_name, normalized_name, relevance_score) "
+        "VALUES ('Org', 'org', 3.5)",
+        "INSERT INTO organizations (canonical_name, normalized_name, geo_scope) "
+        "VALUES ('Org', 'org', 'mars')",
+    ],
+)
+def test_check_constraints_reject_invalid_values(migrated, statement: str) -> None:
+    with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+        conn.execute(text(statement))
+    assert _sqlstate(err.value) == CHECK_VIOLATION
+
+
+@pytest.mark.integration
+def test_unknown_benchmark_score_is_null_not_zero_and_range_enforced(migrated) -> None:
+    with migrated.begin() as conn:
+        org_id = conn.execute(text(
+            "INSERT INTO organizations (canonical_name, normalized_name) "
+            "VALUES ('Synthetic Org', 'synthetic org') RETURNING id"
+        )).scalar_one()
+        conn.execute(text(
+            "INSERT INTO benchmark_scores (org_id, capability_area, rubric_version) "
+            "VALUES (:o, 'partnerships', 'v1')"
+        ), {"o": org_id})
+        score = conn.execute(text("SELECT score FROM benchmark_scores")).scalar_one()
+    assert score is None
+    with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO benchmark_scores (org_id, capability_area, rubric_version, score) "
+            "VALUES (:o, 'marketing_outreach', 'v1', 4)"
+        ), {"o": org_id})
+    assert _sqlstate(err.value) == CHECK_VIOLATION
+
+
+@pytest.mark.integration
+def test_finding_requires_a_collected_snapshot(migrated) -> None:
+    with migrated.begin() as conn:
+        org_id = conn.execute(text(
+            "INSERT INTO organizations (canonical_name, normalized_name) "
+            "VALUES ('Synthetic Org', 'synthetic org') RETURNING id"
+        )).scalar_one()
+    with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO findings (org_id, snapshot_id, category, claim, impl_status, excerpt, "
+            "extraction_model, prompt_version, claim_hash) VALUES "
+            "(:o, 999999, 'events', 'Runs events', 'implemented', 'x', 'm', 'v1', 'h')"
+        ), {"o": org_id})
+    assert _sqlstate(err.value) == FK_VIOLATION
+
+
+@pytest.mark.integration
+def test_duplicate_normalized_name_rejected(migrated) -> None:
+    insert = ("INSERT INTO organizations (canonical_name, normalized_name) "
+              "VALUES ('Synthetic Org', 'synthetic org')")
+    with migrated.begin() as conn:
+        conn.execute(text(insert))
+    with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+        conn.execute(text(insert))
+    assert _sqlstate(err.value) == UNIQUE_VIOLATION
+
+
+@pytest.mark.integration
+def test_downgrade_removes_all_tables(pg_url: str) -> None:
+    cfg = _alembic_config(pg_url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+    engine = create_engine(pg_url)
+    try:
+        remaining = set(inspect(engine).get_table_names()) - {"alembic_version"}
+    finally:
+        engine.dispose()
+    assert remaining == set()

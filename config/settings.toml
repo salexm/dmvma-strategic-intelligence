@@ -1,0 +1,47 @@
+# Non-secret application configuration. Secrets live only in .env.
+# TOML (stdlib tomllib) is used instead of YAML to avoid an extra dependency.
+
+[budget]
+# Hard per-run limits enforced by BudgetGuard BEFORE each request is sent.
+max_orgs_per_run = 5
+max_pages_per_org = 10
+max_firecrawl_credits_per_run = 200
+max_openai_usd_per_run = 5.0
+max_openai_calls_per_run = 400
+# Reserve extra headroom for estimation error (0.15 = assume 15% over estimate).
+safety_margin = 0.15
+max_retries = 2
+
+[http]
+timeout_seconds = 30
+backoff_base_seconds = 2.0
+max_concurrency = 2
+
+[models]
+# VERIFY model names against the official OpenAI models page before any live run.
+embedding = "text-embedding-3-small"
+extraction = "gpt-5-mini"
+judge = "gpt-5-mini"
+recommendation = "gpt-5"
+max_input_chars_per_page = 24000
+max_output_tokens = 4000
+
+# USD per 1M tokens. VERIFY against official OpenAI pricing before any live run.
+# A model missing from this table cannot be called (no silent zero-cost estimates).
+[pricing."text-embedding-3-small"]
+input = 0.02
+output = 0.0
+
+[pricing."gpt-5-mini"]
+input = 0.25
+output = 2.0
+
+[pricing."gpt-5"]
+input = 1.25
+output = 10.0
+
+# Estimated Firecrawl credits per operation. VERIFY against Firecrawl docs.
+[firecrawl_credits]
+scrape = 1
+map = 1
+search_per_10_results = 2

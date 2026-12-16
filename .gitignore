@@ -1,0 +1,44 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Confidential organizational data
+data/
+outputs/
+.cache/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/
+coverage/
+
+# Logs and system files
+*.log
+.DS_Store
+
+# Confidential derived data, labels, review files, caches (never commit)
+private/
+*.db
+*.sqlite
+*.sqlite3
+
+# Test / tooling artifacts
+.coverage
+htmlcov/
+.mypy_cache/
+*.egg-info/
+build/
+
+# Local editor / agent settings
+.claude/settings.local.json
+supabase/.temp/

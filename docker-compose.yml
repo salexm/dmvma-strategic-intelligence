@@ -1,0 +1,21 @@
+# Local development database only. Production uses Supabase PostgreSQL.
+# Port 5433 avoids clashing with any locally installed Postgres.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dmvma
+      POSTGRES_PASSWORD: dmvma   # dev-only credential, local container
+      POSTGRES_DB: dmvma
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dmvma_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dmvma -d dmvma"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dmvma_pg:
