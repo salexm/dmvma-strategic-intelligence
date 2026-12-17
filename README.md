@@ -5,8 +5,9 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phase 1 (Foundation) complete. No research has been run yet and no real
-> findings exist. See [docs/roadmap.md](docs/roadmap.md).
+> **Status:** Phases 1–2 complete (foundation, ingestion, explainable ranking). Phase 3
+> (website research) has not started. No web research has been run and no findings exist.
+> See [docs/roadmap.md](docs/roadmap.md) for the resume checklist and open approvals.
 
 ## How it works
 
@@ -36,6 +37,27 @@ cd backend
 
 Integration tests use a separate `dmvma_test` database (created automatically) and are
 skipped if Postgres isn't reachable.
+
+## Offline pipeline commands (from `backend/`)
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.cli ingest          # inventory → Postgres (idempotent)
+../.venv/Scripts/python -m dmvma_intel.cli rank            # scores, tiers, explanations, shortlist
+../.venv/Scripts/python -m dmvma_intel.cli eval-template   # blind labeling sheet
+../.venv/Scripts/python -m dmvma_intel.cli eval-ranking    # metrics once labels exist
+```
+
+None of these commands call an external API. Reports are written to `private/`.
+
+### How ranking works
+
+Each organization is scored 0–3 on mission alignment, audience overlap, geographic
+relevance, program overlap, operating model and scale. A criterion with no evidence is
+**unknown**, never 0. The ranking score is a weighted mean over the known criteria, pulled
+toward a prior when evidence coverage is low. Tiers (core peer, strategic benchmark,
+capability analog, potential partner, commercial platform, low relevance) are assigned by
+separate, explicit rules. Prior analyst labels are never used as features, so evaluation
+against human labels stays honest.
 
 ## Data handling
 

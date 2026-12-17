@@ -7,14 +7,15 @@ name = "dmvma-intel"
 version = "0.1.0"
 description = "DMVMA Strategic Intelligence Platform — research pipeline and API"
 requires-python = ">=3.12"
-# Phase 1 dependencies only. Later phases add pandas/openpyxl (ingestion),
-# numpy (ranking), firecrawl/openai SDKs (research), fastapi (API) when needed.
+# Add dependencies only when a phase needs them. Later phases add numpy (Phase 3),
+# firecrawl/openai SDKs (Phases 3-4), fastapi (Phase 6).
 dependencies = [
     "sqlalchemy>=2.0.30",
     "alembic>=1.13",
     "pg8000>=1.31",  # pure-Python driver (psycopg's libpq DLL is blocked by Windows Application Control)
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
+    "openpyxl>=3.1",  # pure-Python .xlsx reader (no pandas needed for a small sheet)
 ]
 
 [project.optional-dependencies]

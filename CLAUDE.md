@@ -46,13 +46,28 @@ pytest, ruff. Frontend: React + TS + Vite + Tailwind + Recharts + TanStack Query
 Router. DB: local Docker Postgres 17 → Supabase Postgres. Hosting: Render (static + web).
 No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need arises.
 
+## Current status (resume here)
+- Phases 1–2 are done and pushed. **Phase 3 has not started.** Read `docs/roadmap.md`
+  ("Resume checklist") and the private `private/HANDOVER.md` (decisions that name specific
+  organizations live there, never in committed files).
+- Decisions recorded in `private/dmvma_profile.toml`: DMVMA's public website, the 5
+  provisional pilot organizations plus 1 alternate. The profile is still `approved = false`
+  until the owner reviews it.
+- Records whose text references DMVMA (`self_reference` conflict) are excluded from
+  competitor selection, shortlists, pilots and evaluation sampling, but kept with full
+  provenance (`ranking.needs_dmvma_clarification`).
+- The ranking evaluation sheet (`private/eval/ranking_labels.csv`) must be labeled by an
+  independent human. Never generate, infer or fabricate labels or metrics.
+
 ## Layout
 - `backend/dmvma_intel/` flat modules: `config`, `log`, `db`, `models`, `clients`, `budget`,
-  later `ingest`, `ranking`, `research`, `extraction`, `verification`, `benchmark`,
-  `recommendations`, `review`, `cli`, `api/` (only package importing FastAPI).
-- `config/settings.toml` non-secret caps/models/pricing (verify prices before live runs).
-- `private/` (gitignored) holds confidential derived files: DMVMA profile, labels, review
-  CSVs, caches. Test fixtures must be synthetic.
+  `normalize`, `ingest`, `profile`, `ranking`, `evaluation`, `cli`; later `research`,
+  `extraction`, `verification`, `benchmark`, `recommendations`, `review`, `api/` (the only
+  package that imports FastAPI).
+- `config/settings.toml`: non-secret caps, models, pricing (verify prices before live runs).
+  `config/ranking.toml`: weights and generic taxonomy (`rules-v2`, frozen).
+- `private/` (gitignored) holds confidential derived files: DMVMA profile, labels, reports,
+  review CSVs, caches, handover. Test fixtures must be invented from scratch.
 
 ## Conventions
 - Type hints everywhere; small modules; no speculative abstractions or dependencies.
@@ -61,8 +76,17 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
 - Schema changes only via Alembic migrations; every table has RLS enabled (deny-by-default).
 - Stable vocabularies use DB CHECK constraints (`models.py`); evolving ones use Pydantic.
 - pg8000 reports some constraint violations as `ProgrammingError`; check SQLSTATE codes.
+- Before any commit, run gitleaks **and** the verbatim leak check (every workbook org name,
+  cell value and baseline sentence vs. publishable files). Never paraphrase real rows into
+  test fixtures.
+- Ranking: prior labels/notes are never features (`ranking.EXCLUDED_FROM_SCORING`, tested).
+  Ranking config is versioned and frozen before labels are collected; changing rules after
+  seeing labels invalidates the evaluation. Manual tiers (`tier_source='manual'`) always win.
+- Write files with LF endings (Python: `write_bytes`, not `write_text`, on Windows).
 
 ## Commands (from `backend/`, venv at repo root `.venv`)
 - Start DB: `docker compose up -d --wait` (repo root)
 - Tests: `../.venv/Scripts/python -m pytest -q` · Lint: `../.venv/Scripts/ruff check .`
 - Migrate: `../.venv/Scripts/alembic upgrade head`
+- Pipeline (offline): `../.venv/Scripts/python -m dmvma_intel.cli ingest | rank |
+  eval-template | eval-ranking`. Outputs go to `private/` (gitignored).

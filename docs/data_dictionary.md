@@ -43,3 +43,26 @@ provenance rows to `organizations.source_records`.
 Ingestion rules: the literal "Unknown" becomes NULL; pipe-delimited cells are split;
 `utm_*` tracking parameters are stripped from URLs; conflicting values are kept in
 `data_conflicts` rather than resolved.
+
+### `data_conflicts` entries
+
+| `field` | Meaning |
+|---|---|
+| `website` | The inventory row lists URLs on more than one domain. The first is kept as primary. |
+| `website_across_sources` | Evidence rows give a different domain than the inventory row |
+| `geography` | Multiple recorded locations map to different scopes |
+| `self_reference` | Descriptive text mentions DMVMA. The entry stays unclassified until reviewed. |
+
+### Ranking fields (`organizations`)
+
+| Column | Meaning |
+|---|---|
+| `relevance_score` | Ranking score 0–3: `coverage × raw + (1 − coverage) × prior` |
+| `relevance_coverage` | Share of criterion weight that has evidence (0–1) |
+| `criterion_scores` | Per criterion: score (0–3 or null), weight, matched evidence terms, note |
+| `relevance_explanation` | Summary, contributions, unknown criteria, capability areas, tier reason, keyword-baseline score |
+| `tier`, `tier_source` | Rule-assigned tier (`auto`), or a human override (`manual`) that re-ranking never overwrites |
+| `ranking_version` | Version of the frozen configuration that produced the scores |
+
+Not used as ranking features (label-leakage guard): prior classifications, inventory
+categories, "overlap with DMVMA" notes, prior findings, and source references.

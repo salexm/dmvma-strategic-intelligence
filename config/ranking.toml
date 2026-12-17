@@ -1,0 +1,141 @@
+# Relevance ranking configuration. Generic music-ecosystem vocabulary only — no
+# confidential DMVMA content belongs in this file (it is committed to a public repo).
+version = "rules-v2"  # frozen before blind labelling
+
+# Criterion weights. They need not sum to 1: scores are normalised over KNOWN criteria.
+# semantic_similarity stays 0 until Phase 3 provides embeddings of public web text.
+[weights]
+mission_alignment = 0.25
+audience_overlap = 0.20
+geographic_relevance = 0.15
+program_overlap = 0.25
+operating_model = 0.10
+organizational_scale = 0.05
+semantic_similarity = 0.0
+
+[scoring]
+# Text shorter than this is too thin to judge: the criterion is UNKNOWN, not 0.
+min_description_chars = 25
+min_audience_chars = 4
+# Shrinkage: ranking_score = coverage * raw + (1 - coverage) * prior  (0–3 scale).
+prior = 1.0
+# Tiering thresholds.
+unclassified_below_coverage = 0.4
+low_relevance_below = 1.2
+
+[geography_scores]
+dmv = 3
+national = 2           # serves DMV musicians among others
+us_regional = 1        # another US region: benchmark value, not local overlap
+international = 1
+
+[semantic]
+# Cosine → 0–3 thresholds. Placeholders: calibrate against labelled orgs in Phase 3.
+cosine_thresholds = [0.30, 0.40, 0.50]
+
+[shortlist]
+size = 30
+require_website = true
+[shortlist.quotas]
+core_peer = 12
+strategic_benchmark = 10
+capability_analog = 8
+[pilot.quotas]
+core_peer = 2
+strategic_benchmark = 2
+capability_analog = 1
+
+# --- Taxonomy (matched on word boundaries, case-insensitive, simple plurals) ----------
+
+[taxonomy]
+music_context = ["music", "musician", "musical", "artist", "band", "songwriter", "song",
+  "concert", "orchestra", "symphony", "jazz", "hip hop", "hip-hop", "choir", "choral",
+  "singer", "dj", "producer", "recording", "live music", "gig", "venue"]
+
+# Organizational-form signals of a whole-organization peer (connector/coalition model).
+# Required for core_peer / strategic_benchmark; funds and service providers become analogs.
+peer_model = ["alliance", "coalition", "council", "association", "member-driven",
+  "membership organization", "convening", "convene", "music office", "music city",
+  "music ecosystem", "music community", "music network", "city network", "industry network"]
+
+[taxonomy.mission]
+music_ecosystem = ["music ecosystem", "music community", "music scene", "music industry",
+  "music economy", "music workforce", "music professional", "music worker", "music business",
+  "music city", "local music", "independent artist", "independent music", "creative economy",
+  "music sector", "regional music"]
+artist_careers = ["career", "artist development", "professional development", "incubator",
+  "accelerator", "business development", "entrepreneur", "sustainable", "livelihood",
+  "mentorship", "mentor"]
+connector_model = ["alliance", "coalition", "council", "association", "network", "hub",
+  "collective", "member", "membership", "advocacy", "advocate", "convening", "convene",
+  "resource", "directory", "connect", "ecosystem"]
+
+[taxonomy.audience]
+artists = ["musician", "artist", "songwriter", "band", "performer", "composer", "producer",
+  "dj", "singer", "creator", "creative"]
+industry = ["music industry", "music professional", "industry professional", "music worker",
+  "worker", "crew", "engineer", "technician", "behind-the-scenes", "behind the scenes",
+  "manager", "promoter", "booking agent", "venue", "studio", "educator", "music business",
+  "music ecosystem", "music community", "music scene", "music people"]
+fans = ["fan", "audience", "music lover", "listener", "concertgoer"]
+
+[taxonomy.capabilities]
+artist_access_development = ["professional development", "workshop", "mentorship", "mentor",
+  "incubator", "accelerator", "artist development", "career", "training", "masterclass",
+  "bootcamp", "coaching", "residency", "cohort", "artist grant", "microgrant", "grant",
+  "scholarship", "fellowship", "direct support", "financial assistance", "emergency fund",
+  "relief fund"]
+funding_resilience = ["donation", "donor", "donate", "sponsor", "sponsorship", "fundraising",
+  "fundraiser", "patron", "membership dues", "earned income", "revenue", "crowdfunding",
+  "giving", "benefit concert", "endowment", "annual fund"]
+local_promotion_events = ["event", "festival", "concert", "showcase", "live music",
+  "performance", "open mic", "summit", "conference", "calendar", "promotion", "spotlight",
+  "concert series", "meetup", "networking event", "gig"]
+wellness_accessibility = ["wellness", "health", "healthcare", "health care", "mental health",
+  "wellbeing", "well-being", "therapy", "counseling", "crisis", "insurance", "navigation",
+  "navigator", "referral", "hearing", "accessibility", "accessible", "recovery"]
+digital_utility_trust = ["platform", "directory", "database", "app", "online", "digital",
+  "portal", "marketplace", "booking", "ticketing", "software", "technology"]
+marketing_outreach = ["marketing", "outreach", "newsletter", "social media", "podcast", "radio",
+  "media", "publicity", "press", "storytelling", "campaign", "awareness"]
+partnerships = ["partnership", "partner", "collaboration", "collaborate", "coalition",
+  "alliance", "affiliate", "chapter", "referral network"]
+volunteer_sustainability = ["volunteer", "board", "governance", "capacity building",
+  "internship", "intern", "member-driven", "community-led", "chapter"]
+
+[taxonomy.operating_model]
+nonprofit = ["nonprofit", "non-profit", "not-for-profit", "not for profit", "501(c)(3)",
+  "501c3", "charity", "charitable", "foundation", "association", "coalition", "alliance",
+  "society", "council", "union", "federation", "guild", "collective"]
+commercial = ["company", "platform", "app", "startup", "start-up", "software", "saas",
+  "marketplace", "label", "distributor", "distribution", "agency", "store", "retailer",
+  "manufacturer", "brand", "for-profit", "venue", "studio", "vendor", "service provider"]
+public = ["government", "commission", "public agency", "department", "city of", "county",
+  "state agency", "office of", "public library", "municipal", "federal"]
+
+[taxonomy.scale]
+large = ["symphony", "orchestra", "performing arts center", "national", "international",
+  "global", "worldwide", "nationwide", "million", "corporation", "major label"]
+small = ["volunteer", "grassroots", "community-based", "community based", "collective",
+  "small", "emerging"]
+
+# --- Geography gazetteer (checked in this order; earliest match position wins) -------
+
+[geography]
+qualifiers_deprioritised = ["placeholder", "launching", "planned", "proposed", "upcoming"]
+international = ["canada", "ontario", "toronto", "ottawa", "montreal", "vancouver", "quebec",
+  "uk", "united kingdom", "england", "london", "europe", "australia", "international",
+  "global", "worldwide"]
+dmv = ["dmv", "d.c.", "dc", "washington dc", "washington, dc", "washington d.c.",
+  "greater washington", "washington area", "washington region", "maryland", "virginia",
+  "baltimore", "annapolis", "alexandria", "arlington", "bethesda", "silver spring",
+  "rockville", "leesburg", "fairfax", "frederick", "richmond", "norfolk", "roanoke",
+  "staunton", "charlottesville", "columbia, md", "annandale", "md", "va",
+  "washington music"]
+national = ["national", "nationwide", "u.s.-wide", "us-wide", "united states", "usa", "u.s.",
+  "us", "virtual"]
+us_regional = ["west virginia", "austin", "texas", "tx", "nashville", "tennessee", "tn",
+  "philadelphia", "pennsylvania", "chicago", "illinois", "new york", "ny", "los angeles",
+  "california", "ca", "durham", "north carolina", "nc", "minneapolis", "minnesota",
+  "new orleans", "louisiana", "seattle", "atlanta", "boston", "midwest", "detroit",
+  "denver", "portland", "miami", "florida"]

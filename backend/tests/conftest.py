@@ -58,3 +58,32 @@ def pg_url() -> Iterator[str]:
     finally:
         admin.dispose()
     yield url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="module")
+def migrated_db(pg_url: str):
+    """Fresh schema for a test module (upgrade at start, downgrade at end)."""
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", pg_url)
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    engine = create_engine(pg_url)
+    yield engine
+    engine.dispose()
+    command.downgrade(cfg, "base")
+
+
+@pytest.fixture
+def db(migrated_db):
+    """Engine on a migrated schema; all tables truncated after each test."""
+    from dmvma_intel.models import Base
+
+    yield migrated_db
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with migrated_db.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
