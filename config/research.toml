@@ -1,0 +1,175 @@
+# Phase 3 research configuration: page selection, caching, embeddings, hybrid ranking and
+# live-run presets. Public and non-secret: generic website vocabulary only — no confidential
+# DMVMA content and no organization names belong in this file.
+# research-v2 (2026-12-20, after live run A): whole-segment/short-slug matching, news/blog
+# parents, article penalty, /lander excluded, map limit 5000. research-v1 results are kept.
+# research-v2.1 (before run B): min_score for "relevant pages only", artist-support terms,
+# owner-verified URLs requested as given, recent 404s not re-requested, the page's own last
+# segment decides its type (parent-only matches penalised), numbered variants collapsed.
+version = "research-v2.1"
+
+[cache]
+# Stored content younger than this is reused instead of re-scraped (`--refresh` overrides).
+map_ttl_days = 30
+page_ttl_days = 30
+
+[firecrawl]
+base_url = "https://api.firecrawl.dev/v2"
+# Links returned by one map call. Billing is 1 credit per map call regardless of limit
+# (docs.firecrawl.dev/billing, verified 2026-12-20); 5000 is Firecrawl's default. At 500 a
+# large site's About page was cut off in run A. Larger responses only cost storage (JSONB).
+map_limit = 5000
+only_main_content = true        # strips nav/header/footer boilerplate server-side
+# Firecrawl's own cache does NOT save credits (cached results still cost 1 credit), so our
+# Postgres cache is the credit saver. This keeps Firecrawl's default 2-day freshness;
+# `--refresh` sends 0 (always fetch live).
+max_age_ms = 172800000
+# Parsed PDFs bill +1 credit per PDF page. Disabling parsers keeps any PDF at a flat
+# 1 credit; PDF URLs are also excluded by the page selector.
+disable_pdf_parsing = true
+max_stored_chars = 200000       # longer pages are truncated before storage
+
+[robots]
+# robots.txt is checked for each agent token (and "*" through the fallback rules).
+# FirecrawlAgent is the token Firecrawl documents for robots.txt rules.
+agents = ["FirecrawlAgent", "dmvma-intel-research"]
+user_agent = "dmvma-intel-research/0.1"
+max_crawl_delay_seconds = 10.0
+
+[page_selection]
+max_per_type = 2                # diversity: at most N pages of one type before others
+depth_penalty = 8.0             # per path segment beyond the first
+title_bonus = 5.0               # type also confirmed by the page title
+dated_path_penalty = 30.0       # /2024/05/... looks like an individual post
+min_score = 45.0                # below: news, contact, unclassified, single event/detail pages
+max_slug_tokens = 3             # type words count inside a slug only if it has <= 3 words
+article_slug_tokens = 5         # a last segment with >= 5 words is an article
+article_penalty = 20.0
+parent_match_penalty = 15.0     # type known only from a parent folder (sub-page)
+news_parents = ["post", "posts", "article", "articles", "blogs", "ask"]
+exclude_pdf = true
+excluded_extensions = [".pdf", ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".ico",
+  ".mp3", ".mp4", ".mov", ".wav", ".zip", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+  ".ics", ".xml", ".json", ".css", ".js", ".rss", ".txt"]
+# A URL containing any of these path segments is never scraped (access-restricted, legal
+# boilerplate, listings or technical endpoints).
+excluded_segments = ["login", "log-in", "signin", "sign-in", "signup", "sign-up", "register",
+  "account", "my-account", "cart", "checkout", "wp-admin", "wp-login", "wp-json", "feed",
+  "tag", "tags", "category", "categories", "author", "search", "privacy", "privacy-policy",
+  "terms", "terms-of-service", "terms-of-use", "cookie-policy", "cookies", "cdn-cgi",
+  "xmlrpc", "attachment", "share", "print", "unsubscribe", "cdn", "admin", "dashboard",
+  "lander"]  # /lander: domain-parking landing page
+# A leading language segment marks a translated duplicate of an English page.
+translation_prefixes = ["es", "fr", "de", "pt", "it", "zh", "ko", "ja", "ar", "ru", "vi"]
+
+# Page types in priority order. A type matches when a URL path segment (or a hyphen/underscore
+# token inside it) equals a term. Higher weight = scraped first.
+[page_selection.types.about]
+weight = 90
+terms = ["about", "about-us", "mission", "who-we-are", "our-story", "story", "vision",
+  "values", "history", "purpose", "our-mission", "what-we-believe"]
+[page_selection.types.programs]
+weight = 85
+terms = ["programs", "program", "programming", "services", "initiatives", "what-we-do",
+  "our-work", "work", "projects", "resources", "workshops", "education", "opportunities",
+  "artist-services", "artists", "musicians", "services-for-artists", "artist-support",
+  "artist-resources", "assistance", "request-assistance", "get-help", "what-we-offer"]
+[page_selection.types.impact]
+weight = 80
+terms = ["impact", "annual-report", "annual-reports", "reports", "report", "outcomes",
+  "results", "accomplishments", "financials", "transparency", "our-impact", "990"]
+[page_selection.types.funding]
+weight = 75
+terms = ["donate", "support", "support-us", "give", "giving", "ways-to-give", "funding",
+  "grants", "grant", "fund", "fundraising", "sponsor", "sponsorship", "relief"]
+[page_selection.types.partnerships]
+weight = 70
+terms = ["partners", "partner", "partnerships", "sponsors", "collaborators", "supporters",
+  "funders", "affiliates", "chapters"]
+[page_selection.types.membership]
+weight = 60
+terms = ["membership", "members", "member", "join", "become-a-member", "member-benefits"]
+[page_selection.types.events]
+weight = 50
+terms = ["events", "event", "festival", "showcase", "summit", "conference", "calendar",
+  "concerts", "series", "shows"]
+[page_selection.types.governance]
+weight = 35
+terms = ["board", "team", "staff", "leadership", "governance", "people", "our-team"]
+[page_selection.types.news]
+weight = 20
+terms = ["news", "blog", "press", "media", "updates", "stories", "newsletter"]
+[page_selection.types.contact]
+weight = 10
+terms = ["contact", "contact-us", "faq", "faqs"]
+
+[detection]
+# Rule-based evidence-quality flags (lower-cased substring matches). They EXCLUDE content
+# from embeddings (parked / placeholder / off-site redirect) or FLAG an org for human review
+# (possibly historical); they never change an organization's operating status by themselves.
+parked_markers = ["domain is for sale", "buy this domain", "this domain may be for sale",
+  "domain parking", "parked free", "is parked"]
+placeholder_markers = ["coming soon", "under construction", "page not found"]
+placeholder_max_chars = 600
+historical_markers = ["has dissolved", "was dissolved", "ceased operations",
+  "no longer operating", "no longer active", "acquired the", "was a non-profit",
+  "was a nonprofit", "this site is an archive", "organization archive", "association archive"]
+
+[embedding]
+# Embedding model and price come from config/settings.toml ([models].embedding, [pricing]).
+prep_version = "prep-v1"        # part of every cache key: changing preprocessing re-embeds
+# Embed the same top-N selected pages for every org (homepage + best about/mission page),
+# so similarities stay comparable even when pilot orgs later have 10 stored pages.
+pages_per_org = 2
+chars_per_token = 3.0           # conservative estimate (English is ~4 chars/token)
+max_chunk_tokens = 800          # estimated tokens per chunk (API limit is 8192 per input)
+max_chunks_per_org = 16         # bounds cost: ~12.8k estimated tokens per organization
+min_line_words = 3              # shorter lines are mostly menu items and buttons
+max_request_inputs = 256        # API limit 2048 inputs per request
+max_request_tokens = 200000     # API limit 300,000 tokens per request
+
+[hybrid]
+# Stage-B ranking = the frozen rules-v2 criteria + a semantic_similarity criterion from
+# embeddings of PUBLIC web text. PROVISIONAL: weight and thresholds are uncalibrated until
+# the independent labels exist. rules-v2 itself (config/ranking.toml) is not modified.
+# v2: rule-only rows when no comparable semantic evidence exists (score NULL, never shrunk);
+# vectors must match the org's current eligible text. v1 rows are kept for comparison.
+version = "hybrid-v2-provisional"
+semantic_weight = 0.25          # rules-v2 weights sum to 1.0 → semantic share = 20%
+cosine_thresholds = [0.30, 0.40, 0.50]
+
+# --- Live-run presets (each live run still needs explicit owner approval) -----------------
+
+[runs.A]
+kind = "shortlist_validation"
+description = "Shortlist validation: 30 shortlisted orgs + DMVMA public site; 1 map + up to 2 pages each; embeddings of public text"
+orgs = "shortlist"
+include_reference = true
+pages_per_org = 2
+# Owner-approved 2026-12-20: 110 (was 100) so the 93-credit plan fits with the 15% margin.
+max_firecrawl_credits = 110
+max_openai_usd = 0.10
+max_openai_calls = 5
+embeddings = true
+
+[runs.B]
+kind = "research"
+description = "Pilot research: 5 pilot orgs; 1 map + up to 10 pages each; no OpenAI"
+orgs = "pilot"
+include_reference = false
+pages_per_org = 10
+max_firecrawl_credits = 60
+max_openai_usd = 0.0
+max_openai_calls = 0
+embeddings = false
+
+[runs.C]
+kind = "shortlist_validation"
+description = "Targeted correction run: corrected URLs, owner-verified candidates and re-selected pages only (orgs given with --org)"
+orgs = "list"
+include_reference = true
+pages_per_org = 2
+max_firecrawl_credits = 15      # owner-approved 2026-12-20
+max_openai_usd = 0.01
+max_openai_calls = 5
+embeddings = true

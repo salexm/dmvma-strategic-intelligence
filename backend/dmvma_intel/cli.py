@@ -4,9 +4,15 @@
     python -m dmvma_intel.cli rank            # rules + keyword baseline -> scores, tiers, shortlist
     python -m dmvma_intel.cli eval-template   # blind 15–20 org labelling sheet (private/)
     python -m dmvma_intel.cli eval-ranking    # metrics once labels are filled in
+    python -m dmvma_intel.cli research --preset A          # DRY RUN: plan, caps, estimates
+    python -m dmvma_intel.cli research --preset A --live   # billable; needs owner approval
+    python -m dmvma_intel.cli research --resume 7 --live   # continue an interrupted run
+    python -m dmvma_intel.cli rank-hybrid      # Stage-B ranking from stored embeddings (local)
+    python -m dmvma_intel.cli run-summary 7    # usage, failures and cache-hit rate of a run
 
 All outputs containing organizational data are written under the gitignored ``private/``.
-No command in Phase 2 calls an external API.
+Only ``research --live`` calls external APIs; every other command (and the default dry run
+of ``research``) is offline.
 """
 
 from __future__ import annotations
@@ -16,11 +22,31 @@ import csv
 import json
 import sys
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Engine, select, update
+from sqlalchemy.orm import Session
 
-from dmvma_intel.config import REPO_ROOT, get_settings
+from dmvma_intel.budget import (
+    FIRECRAWL_CREDITS,
+    OPENAI_CALLS,
+    OPENAI_USD,
+    BudgetExceeded,
+    BudgetGuard,
+    Meters,
+    plan_shortfalls,
+)
+from dmvma_intel.config import (
+    REPO_ROOT,
+    AppConfig,
+    RunPreset,
+    get_app_config,
+    get_settings,
+    load_research_config,
+)
+from dmvma_intel.corrections import CorrectionError, apply_corrections, load_corrections
 from dmvma_intel.db import make_engine, session_scope
 from dmvma_intel.evaluation import evaluate, load_labels, stratified_sample, write_label_template
 from dmvma_intel.ingest import (
@@ -30,7 +56,7 @@ from dmvma_intel.ingest import (
     upsert_organizations,
 )
 from dmvma_intel.log import configure_logging
-from dmvma_intel.models import Organization
+from dmvma_intel.models import Organization, ResearchRun
 from dmvma_intel.normalize import normalize_name
 from dmvma_intel.profile import PRIVATE_DIR, ProfileMissing, load_profile
 from dmvma_intel.ranking import (
@@ -42,6 +68,25 @@ from dmvma_intel.ranking import (
     rank_organizations,
     select_pilot,
 )
+from dmvma_intel.research import (
+    UNLIMITED,
+    Freshness,
+    ResearchRunner,
+    Target,
+    TargetError,
+    UsageRecorder,
+    finish_run,
+    load_run,
+    reassess_stored_pages,
+    resolve_targets,
+    spent_for_run,
+    start_run,
+    summarize,
+    target_for,
+    utcnow,
+)
+from dmvma_intel.retry import RetryPolicy
+from dmvma_intel.semantic import EmbedReport, MissingReference, embed_orgs, hybrid_rank
 
 DATA_DIR = REPO_ROOT / "data"
 REPORTS = PRIVATE_DIR / "reports"
@@ -80,6 +125,9 @@ def cmd_ingest(args: argparse.Namespace) -> None:
     with session_scope(make_engine()) as session:
         counts = upsert_organizations(session, records)
         ensure_reference_org(session, ref_name, ref_site)
+        corrections = load_corrections()
+        if corrections:  # a re-ingest must never silently revert owner-verified corrections
+            apply_corrections(session, corrections, utcnow())
     _write_json(REPORTS / "ingest_report.json", report.to_dict() | {"db": counts})
     print(f"Workbook sha256 {raw.sha256[:16]}… (unchanged after read)")
     print(f"Inventory rows {report.inventory_rows} → organizations {report.organizations} "
@@ -106,6 +154,11 @@ def cmd_rank(args: argparse.Namespace) -> None:
     ordered = sorted(results, key=lambda a: (-a.ranking_score, a.name))
     shortlist, needs_url = build_shortlist(ordered, cfg)
     pilot = select_pilot(shortlist, cfg)
+    with session_scope(make_engine()) as session:  # research run A targets this shortlist
+        session.execute(update(Organization).values(is_shortlisted=False))
+        session.execute(update(Organization)
+                        .where(Organization.normalized_name.in_([a.key for a in shortlist]))
+                        .values(is_shortlisted=True))
 
     REPORTS.mkdir(parents=True, exist_ok=True)
     with (REPORTS / "ranking.csv").open("w", newline="", encoding="utf-8") as fh:
@@ -208,6 +261,306 @@ def cmd_eval_ranking(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=2))
 
 
+# --- research (Phase 3) ------------------------------------------------------------------------
+
+
+def _caps(preset: RunPreset, app: AppConfig, args: argparse.Namespace) -> Meters:
+    """Per-run caps: the preset's, optionally overridden, never above settings.toml ceilings."""
+    b = app.budget
+    caps = {
+        FIRECRAWL_CREDITS: preset.max_firecrawl_credits if args.max_credits is None
+        else args.max_credits,
+        OPENAI_USD: preset.max_openai_usd if args.max_usd is None else args.max_usd,
+        OPENAI_CALLS: float(preset.max_openai_calls),
+    }
+    ceilings = {FIRECRAWL_CREDITS: b.max_firecrawl_credits_per_run,
+                OPENAI_USD: b.max_openai_usd_per_run,
+                OPENAI_CALLS: float(b.max_openai_calls_per_run)}
+    for meter, cap in caps.items():
+        if cap > ceilings[meter]:
+            raise SystemExit(f"{meter} cap {cap} exceeds the settings.toml ceiling "
+                             f"{ceilings[meter]}")
+    return caps
+
+
+def _targets_by_id(session: Session, ids: list[int]) -> list[Target]:
+    orgs = {o.id: o for o in session.scalars(select(Organization)
+                                            .where(Organization.id.in_(ids)))}
+    bad = [i for i in ids if i not in orgs or needs_dmvma_clarification(orgs[i].data_conflicts)]
+    if bad:
+        raise SystemExit(f"Run targets missing or excluded: {bad}")
+    return [target_for(orgs[i]) for i in ids]
+
+
+def _print_plan(preset_name: str, preset: RunPreset, targets: list[Target], planned: Meters,
+                caps: Meters, margin: float, problems: list[str], summary: dict) -> None:
+    print(f"Preset {preset_name}: {preset.description}")
+    print(f"Targets: {len(targets)} organizations "
+          f"({sum(t.is_reference for t in targets)} reference)")
+    print("Planned usage (worst case where pages are not cached yet):")
+    for meter in (FIRECRAWL_CREDITS, OPENAI_USD, OPENAI_CALLS):
+        amount = planned.get(meter, 0.0)
+        with_margin = amount * (1 + margin) if meter != OPENAI_CALLS else amount
+        print(f"  {meter:18} plan {amount:10.4f}  with {margin:.0%} margin {with_margin:10.4f}"
+              f"  cap {caps[meter]:10.4f}")
+    print(f"Maps: {summary['maps']}  pages: {summary['pages']}  "
+          f"cache-hit rate: {summary['cache_hit_rate']}")
+    print("FITS within caps (incl. margin)" if not problems else
+          "DOES NOT FIT: " + "; ".join(problems))
+
+
+def _write_report(name: str, payload: object) -> Path:
+    path = REPORTS / name
+    _write_json(path, payload)
+    return path
+
+
+@dataclass
+class LivePlan:
+    preset: RunPreset
+    targets: list[Target]
+    caps: Meters
+    config: dict[str, Any]
+    policy: RetryPolicy
+    freshness: Freshness
+    refresh: bool
+    resumed: ResearchRun | None
+
+
+def cmd_research(args: argparse.Namespace) -> None:
+    settings, app, rcfg = get_settings(), get_app_config(), load_research_config()
+    engine = make_engine()
+    resumed: ResearchRun | None = None
+    if args.resume is not None:
+        if not args.live:
+            raise SystemExit("--resume continues a live run; add --live (dry runs are not resumed)")
+        resumed = load_run(engine, args.resume)
+        preset_name = resumed.config["preset"]
+        refresh = bool(resumed.config.get("refresh"))
+    else:
+        if not args.preset:
+            raise SystemExit("--preset is required (A or B)")
+        preset_name, refresh = args.preset, args.refresh
+    preset = rcfg.runs[preset_name]
+    if preset.pages_per_org > app.budget.max_pages_per_org:
+        raise SystemExit("preset pages_per_org exceeds settings.toml max_pages_per_org")
+    profile = load_profile()
+    caps = _caps(preset, app, args) if resumed is None else {
+        k: (UNLIMITED if v is None else float(v)) for k, v in resumed.caps.items()}
+    max_orgs = (app.budget.max_orgs_per_validation_run if preset.kind == "shortlist_validation"
+                else app.budget.max_orgs_per_run)
+    pilot = list(profile.provisional_pilot_candidates)
+    if args.swap:
+        if not profile.pilot_first_alternate:
+            raise SystemExit("No pilot alternate configured in the profile")
+        pilot = [profile.pilot_first_alternate if normalize_name(n) == normalize_name(args.swap)
+                 else n for n in pilot]
+    with session_scope(engine) as session:
+        try:
+            targets = (_targets_by_id(session, resumed.config["org_ids"]) if resumed else
+                       resolve_targets(session, preset, pilot_names=pilot,
+                                       names=args.org or (), max_orgs=max_orgs))
+        except TargetError as exc:
+            raise SystemExit(str(exc)) from exc
+    policy = RetryPolicy(max_retries=app.budget.max_retries,
+                         backoff_base_seconds=app.http.backoff_base_seconds)
+    freshness = Freshness.for_run(rcfg, utcnow(), refresh=refresh,
+                                  run_started=resumed.started_at if resumed else None)
+
+    # 1) Plan: the same code path in dry-run mode. No network, no database writes.
+    plan_guard = BudgetGuard(caps={m: UNLIMITED for m in caps}, dry_run=True)
+    planner = ResearchRunner(engine, None, plan_guard, policy, rcfg, app, run_id=None,
+                             pages_per_org=preset.pages_per_org, freshness=freshness,
+                             refresh=refresh, max_workers=1)
+    outcomes = planner.run(targets)
+    embed_plan: EmbedReport | None = None
+    if preset.embeddings:
+        unscraped = sum(any(p.status == "planned" for p in o.pages) for o in outcomes)
+        embed_plan = embed_orgs(engine, None, plan_guard, policy, settings, app, rcfg.embedding,
+                                _semantic_scope(engine, targets), unscraped_orgs=unscraped)
+    planned = {m: plan_guard.spent(m) for m in caps}
+    problems = plan_shortfalls(planned, caps, app.budget.safety_margin)
+    plan_summary = summarize(engine, None, outcomes, plan_guard)
+    _print_plan(preset_name, preset, targets, planned, caps, app.budget.safety_margin, problems,
+                plan_summary)
+    config = {"preset": preset_name, "org_ids": [t.org_id for t in targets],
+              "pages_per_org": preset.pages_per_org, "refresh": refresh,
+              "research_version": rcfg.version, "embedding_model": app.models.embedding,
+              "prep_version": rcfg.embedding.prep_version, "hybrid_version": rcfg.hybrid.version,
+              "safety_margin": app.budget.safety_margin}
+
+    if not args.live:
+        run_id = start_run(engine, kind=preset.kind, dry_run=True, config=config, caps=caps)
+        recorder = UsageRecorder(engine, run_id)
+        for event in plan_guard.events:
+            recorder(event)
+        counts = plan_summary | {"plan": planned, "fits": not problems, "problems": problems,
+                                 "embedding": embed_plan.as_dict() if embed_plan else None}
+        counts["run_id"] = run_id
+        finish_run(engine, run_id, "succeeded", counts)
+        path = _write_report(f"research_run_{run_id}_dry.json", counts)
+        print(f"DRY RUN only - no external request was made. Plan saved as run {run_id}: {path}")
+        return
+
+    # 2) Live run gates.
+    if problems:
+        raise SystemExit("Refusing the live run: the plan does not fit the caps with the "
+                         "safety margin. Reduce scope or get approval for higher caps.")
+    if not profile.approved:
+        raise SystemExit("Refusing the live run: the DMVMA profile is not approved "
+                         "(private/dmvma_profile.toml approved = false)")
+    if settings.firecrawl_api_key is None:
+        raise SystemExit("FIRECRAWL_API_KEY is not set")
+    if preset.embeddings and settings.openai_api_key is None:
+        raise SystemExit("OPENAI_API_KEY is not set")
+    _run_live(engine, LivePlan(preset, targets, caps, config, policy, freshness, refresh,
+                               resumed))
+
+
+def _semantic_scope(engine: Engine, targets: list[Target]) -> list[int]:
+    """Embeddings and hybrid ranking always cover the whole shortlist + DMVMA (plus any
+    other targets): unchanged text is a free cache hit, so a targeted run still refreshes
+    every comparison against a corrected reference without re-embedding valid content."""
+    with session_scope(engine) as session:
+        ids = list(session.scalars(select(Organization.id).where(
+            (Organization.is_shortlisted.is_(True)) | (Organization.is_reference.is_(True))
+            | (Organization.validation["benchmark_role"].astext == "supplementary"))
+            .order_by(Organization.id)))
+    return ids + [t.org_id for t in targets if t.org_id not in ids]
+
+
+def _run_live(engine: Engine, plan: LivePlan) -> None:
+    from dmvma_intel.firecrawl_client import FirecrawlClient
+    from dmvma_intel.openai_client import OpenAIClient
+    from dmvma_intel.robots import RobotsPolicy, http_fetcher
+
+    settings, app, rcfg = get_settings(), get_app_config(), load_research_config()
+    preset, targets = plan.preset, plan.targets
+    run_id = plan.resumed.id if plan.resumed else start_run(
+        engine, kind=preset.kind, dry_run=False, config=plan.config, caps=plan.caps)
+    guard = BudgetGuard(caps=plan.caps, safety_margin=app.budget.safety_margin,
+                        on_usage=UsageRecorder(engine, run_id))
+    if plan.resumed:
+        guard.preload(spent_for_run(engine, run_id))
+    assert settings.firecrawl_api_key is not None
+    firecrawl = FirecrawlClient(settings.firecrawl_api_key, rcfg.firecrawl,
+                                timeout_seconds=app.http.timeout_seconds,
+                                max_concurrency=app.http.max_concurrency)
+    robots = RobotsPolicy(http_fetcher(rcfg.robots.user_agent, app.http.timeout_seconds),
+                          rcfg.robots.agents, rcfg.robots.max_crawl_delay_seconds)
+    openai: OpenAIClient | None = None
+    status, error = "succeeded", None
+    outcomes: list = []
+    embed_report: EmbedReport | None = None
+    hybrid: list | None = None
+    try:
+        runner = ResearchRunner(engine, firecrawl, guard, plan.policy, rcfg, app, run_id=run_id,
+                                pages_per_org=preset.pages_per_org, freshness=plan.freshness,
+                                refresh=plan.refresh, robots=robots,
+                                max_workers=app.http.max_concurrency)
+        outcomes = runner.run(targets)
+        if runner.stop_reason:
+            status = "stopped_budget" if runner.stop_reason.startswith("budget") else "failed"
+            error = runner.stop_reason
+        if preset.embeddings and not runner.stop_reason:
+            assert settings.openai_api_key is not None
+            openai = OpenAIClient(settings.openai_api_key, timeout_seconds=app.http.timeout_seconds,
+                                  max_concurrency=app.http.max_concurrency)
+            scope = _semantic_scope(engine, targets)
+            embed_report = embed_orgs(engine, openai, guard, plan.policy, settings, app,
+                                      rcfg.embedding, scope, run_id=run_id)
+            try:
+                hybrid = hybrid_rank(engine, load_ranking_config(), rcfg.hybrid,
+                                     app.models.embedding, scope, rcfg.embedding,
+                                     app.models.max_input_chars_per_page)
+            except MissingReference as exc:
+                error = str(exc)
+        if status == "succeeded" and any(o.status != "ok" for o in outcomes):
+            status = "partial"
+    except BudgetExceeded as exc:
+        status, error = "stopped_budget", str(exc)
+    except KeyboardInterrupt:
+        finish_run(engine, run_id, "failed", {"interrupted": True},
+                   f"interrupted; continue with: research --resume {run_id} --live")
+        raise
+    finally:
+        firecrawl.close()
+        if openai is not None:
+            openai.close()
+    counts = summarize(engine, run_id, outcomes, guard) | {
+        "embedding": embed_report.as_dict() if embed_report else None,
+        "hybrid_top": hybrid[:10] if hybrid else None}
+    finish_run(engine, run_id, status, counts, error)
+    path = _write_report(f"research_run_{run_id}.json", counts)
+    print(json.dumps({k: counts[k] for k in ("orgs", "pages", "spent", "cache_hit_rate")},
+                     indent=2))
+    print(f"Run {run_id} {status}. Report: {path}")
+    if status in ("failed", "stopped_budget", "partial"):
+        print(f"Unfinished work can be continued with: research --resume {run_id} --live")
+
+
+def cmd_rank_hybrid(args: argparse.Namespace) -> None:
+    app, rcfg = get_app_config(), load_research_config()
+    engine = make_engine()
+    with session_scope(engine) as session:
+        ids = list(session.scalars(select(Organization.id).where(
+            Organization.is_shortlisted.is_(True), Organization.is_reference.is_(False))))
+    try:
+        results = hybrid_rank(engine, load_ranking_config(), rcfg.hybrid, app.models.embedding,
+                              ids, rcfg.embedding, app.models.max_input_chars_per_page)
+    except MissingReference as exc:
+        raise SystemExit(str(exc)) from exc
+    path = _write_report("hybrid_ranking.json", {"version": rcfg.hybrid.version,
+                                                  "provisional": True, "results": results})
+    hybrid = [r for r in results if r["method"] == "hybrid"]
+    rule_only = [r for r in results if r["method"] != "hybrid"]
+    print(f"HYBRID ({len(hybrid)} orgs with comparable semantic evidence; "
+          "score = rules-v2 + provisional semantic criterion)")
+    for i, r in enumerate(hybrid[: args.top], 1):
+        print(f"{i:3} {r['score']:.3f} (rules {r['rule_score']:.3f}) "
+              f"cos {r['semantic_cosine']:.3f} cov {r['research_coverage']:.1f} "
+              f"{r['tier'] or 'unclassified':20} {r['name']}")
+    print(f"RULE-ONLY ({len(rule_only)} orgs; no comparable semantic evidence; NOT ranked "
+          "against the hybrid list)")
+    for r in rule_only:
+        rule = "n/a" if r["rule_score"] is None else f"{r['rule_score']:.3f}"
+        print(f"      rules {rule}  cos  NULL  cov {r['research_coverage']:.1f} "
+              f"{r['tier'] or 'unclassified':20} {r['name']}  [{', '.join(r['flags'])}]")
+    if results and results[0].get("thresholds_saturated"):
+        print("WARNING: semantic thresholds are SATURATED - every hybrid org gets the same "
+              "semantic score, so the hybrid order adds no discrimination over rules-v2. "
+              "Raw cosines are preserved; thresholds stay provisional (no tuning without labels).")
+    print("Operational ranking: rules-v2 (primary until independent evaluation).")
+    print(f"PROVISIONAL ({rcfg.hybrid.version}); report: {path}")
+
+
+def cmd_apply_corrections(args: argparse.Namespace) -> None:
+    corrections = load_corrections(args.path)
+    if corrections is None:
+        raise SystemExit(f"No corrections file at {args.path}")
+    with session_scope(make_engine()) as session:
+        try:
+            report = apply_corrections(session, corrections, utcnow())
+        except CorrectionError as exc:
+            raise SystemExit(str(exc)) from exc
+        reassessed = reassess_stored_pages(session, load_research_config())
+    for row in report:
+        print(f"{row['org']}: {', '.join(row['changed']) or 'no change'}")
+    print(f"Re-assessed stored pages with current detection rules: {reassessed} changed")
+
+
+def cmd_run_summary(args: argparse.Namespace) -> None:
+    with session_scope(make_engine()) as session:
+        run = session.get(ResearchRun, args.run_id)
+        if run is None:
+            raise SystemExit(f"Run {args.run_id} not found")
+        print(json.dumps({"id": run.id, "kind": run.kind, "status": run.status,
+                          "dry_run": run.dry_run, "started_at": run.started_at,
+                          "finished_at": run.finished_at, "caps": run.caps, "error": run.error,
+                          "counts": {k: v for k, v in (run.counts or {}).items()
+                                     if k != "per_org"}}, indent=2, default=str))
+
+
 def main(argv: list[str] | None = None) -> None:
     # Windows consoles default to cp1252; org names and reports contain Unicode.
     for stream in (sys.stdout, sys.stderr):
@@ -229,6 +582,28 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("eval-ranking", help="compare ranking methods against labels")
     p.add_argument("--labels", type=Path, default=LABELS)
     p.set_defaults(func=cmd_eval_ranking)
+    p = sub.add_parser("research", help="web research (dry run unless --live)")
+    p.add_argument("--preset", choices=sorted(load_research_config().runs))
+    p.add_argument("--live", action="store_true",
+                   help="make billable Firecrawl/OpenAI requests (needs owner approval)")
+    p.add_argument("--refresh", action="store_true", help="ignore cached maps and pages")
+    p.add_argument("--resume", type=int, metavar="RUN_ID")
+    p.add_argument("--org", action="append", metavar="NAME",
+                   help="organization for list presets (repeatable)")
+    p.add_argument("--swap", metavar="PILOT_NAME",
+                   help="replace this pilot org with the profile's first alternate")
+    p.add_argument("--max-credits", type=float)
+    p.add_argument("--max-usd", type=float)
+    p.set_defaults(func=cmd_research)
+    p = sub.add_parser("rank-hybrid", help="Stage-B hybrid ranking from stored embeddings")
+    p.add_argument("--top", type=int, default=30)
+    p.set_defaults(func=cmd_rank_hybrid)
+    p = sub.add_parser("apply-corrections", help="apply owner-verified org corrections")
+    p.add_argument("--path", type=Path, default=PRIVATE_DIR / "org_corrections.toml")
+    p.set_defaults(func=cmd_apply_corrections)
+    p = sub.add_parser("run-summary", help="show a research run's usage and outcomes")
+    p.add_argument("run_id", type=int)
+    p.set_defaults(func=cmd_run_summary)
     args = parser.parse_args(argv)
     args.func(args)
 

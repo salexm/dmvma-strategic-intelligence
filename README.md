@@ -5,9 +5,12 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phases 1–2 complete (foundation, ingestion, explainable ranking). Phase 3
-> (website research) has not started. No web research has been run and no findings exist.
-> See [docs/roadmap.md](docs/roadmap.md) for the resume checklist and open approvals.
+> **Status:** Phases 1–3 complete: foundation, ingestion and explainable ranking, plus
+> automated web research with cached snapshots, public-text embeddings and a provisional
+> hybrid ranking. The rule-based ranking is the operational ranking until independent
+> evaluation. Phase 4 (structured extraction + evidence verification) is next; no findings
+> exist yet. Research results are private and never committed. See
+> [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
 
@@ -49,6 +52,42 @@ skipped if Postgres isn't reachable.
 
 None of these commands call an external API. Reports are written to `private/`.
 
+### Web research commands (Phase 3)
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.cli research --preset A         # dry run (default)
+../.venv/Scripts/python -m dmvma_intel.cli research --preset A --live  # billable, approved runs only
+../.venv/Scripts/python -m dmvma_intel.cli research --resume <run_id> --live
+../.venv/Scripts/python -m dmvma_intel.cli rank-hybrid                 # local, from stored embeddings
+../.venv/Scripts/python -m dmvma_intel.cli run-summary <run_id>
+../.venv/Scripts/python -m dmvma_intel.cli apply-corrections        # owner-verified record fixes (private file)
+```
+
+`research` is a **dry run unless `--live` is given**: it prints the planned Firecrawl
+credits and OpenAI cost per cap, with the safety margin, and records the plan. A live run
+is refused if the plan does not fit the caps, if the DMVMA profile is not approved, or if a
+key is missing. Presets live in `config/research.toml`.
+
+### How research works
+
+1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
+2. **Map** (1 credit) lists the site's URLs; a fresh cached map is reused for free.
+3. **Page selection** is a deterministic, explained ranking: home, about/mission,
+   programs, impact/annual reports, funding, partners, membership, events. Login, legal,
+   translated, PDF, off-site and filter pages are excluded, and each page type is capped for
+   diversity. Selecting *k* pages always returns the first *k* of a larger selection, so a
+   later, deeper run reuses earlier pages from the cache.
+4. **Scrape** (1 credit/page) stores markdown snapshots keyed by content hash. Unchanged
+   content only updates `last_seen_at`; changed content adds a version (history kept).
+5. **Embeddings** (`text-embedding-3-small`) are computed from public page text only and
+   cached by chunk hash, so unchanged text is never paid for twice.
+6. **Hybrid ranking** adds the cosine similarity to DMVMA's *public website* as one more
+   criterion on top of the frozen rules. It is provisional until human labels exist.
+
+Every request goes through `BudgetGuard` (caps checked before sending), retries are bounded
+with exponential backoff and `Retry-After`, at most 2 requests run concurrently, and an
+interrupted run resumes from what is already stored without paying twice.
+
 ### How ranking works
 
 Each organization is scored 0–3 on mission alignment, audience overlap, geographic
@@ -76,5 +115,6 @@ backend/dmvma_intel/   pipeline + API code (flat modules)
 backend/alembic/       database migrations
 backend/tests/         synthetic-fixture tests
 config/settings.toml   budget caps, models, pricing (no secrets)
+config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
 docs/                  architecture, roadmap, data dictionary
 ```

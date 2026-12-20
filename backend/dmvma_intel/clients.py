@@ -2,14 +2,15 @@
 
 Pipeline code depends on the small ``FirecrawlAPI`` / ``OpenAIAPI`` protocols, never on
 vendor SDKs directly. That lets tests run the whole pipeline against deterministic
-fakes, and isolates SDK changes to one place. The real SDK-backed implementations are
-added in Phase 3 (Firecrawl) and Phase 4 (OpenAI).
+fakes, and isolates vendor changes to one place. The real HTTP implementations live in
+``firecrawl_client`` and ``openai_client`` (embeddings in Phase 3; ``parse`` in Phase 4).
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -43,6 +44,13 @@ def ensure_external_allowed(origin: DataOrigin, settings: Settings) -> None:
 
 
 @dataclass(frozen=True)
+class MapLink:
+    url: str
+    title: str | None = None
+    description: str | None = None
+
+
+@dataclass(frozen=True)
 class ScrapedPage:
     url: str
     markdown: str
@@ -70,9 +78,9 @@ class Parsed[T: BaseModel]:
 
 
 class FirecrawlAPI(Protocol):
-    def map_site(self, url: str, limit: int) -> list[str]: ...
+    def map_site(self, url: str, limit: int) -> list[MapLink]: ...
 
-    def scrape(self, url: str) -> ScrapedPage: ...
+    def scrape(self, url: str, *, fresh: bool = False) -> ScrapedPage: ...
 
 
 class OpenAIAPI(Protocol):
@@ -91,22 +99,47 @@ def _approx_tokens(text: str) -> int:
 
 
 class FakeFirecrawl:
-    """Serves synthetic pages from memory and records every call."""
+    """Serves synthetic pages from memory and records every call.
 
-    def __init__(self, pages: dict[str, str], site_urls: dict[str, list[str]] | None = None):
+    ``errors`` maps a URL to exceptions raised (in order) by successive calls for that URL,
+    which lets tests script timeouts, rate limits and outages.
+    """
+
+    def __init__(
+        self,
+        pages: dict[str, str],
+        site_urls: dict[str, list[str | MapLink]] | None = None,
+        errors: dict[str, list[Exception]] | None = None,
+        statuses: dict[str, int] | None = None,
+    ):
         self.pages = pages
         self.site_urls = site_urls or {}
+        self.errors = {k: list(v) for k, v in (errors or {}).items()}
+        self.statuses = statuses or {}
         self.calls: list[tuple[str, str]] = []
+        self._lock = threading.Lock()
 
-    def map_site(self, url: str, limit: int) -> list[str]:
-        self.calls.append(("map", url))
-        return self.site_urls.get(url, list(self.pages))[:limit]
+    def _maybe_fail(self, url: str) -> None:
+        with self._lock:
+            queue = self.errors.get(url)
+            if queue:
+                raise queue.pop(0)
 
-    def scrape(self, url: str) -> ScrapedPage:
-        self.calls.append(("scrape", url))
+    def map_site(self, url: str, limit: int) -> list[MapLink]:
+        with self._lock:
+            self.calls.append(("map", url))
+        self._maybe_fail(url)
+        links = self.site_urls.get(url, list(self.pages))[:limit]
+        return [link if isinstance(link, MapLink) else MapLink(url=link) for link in links]
+
+    def scrape(self, url: str, *, fresh: bool = False) -> ScrapedPage:
+        with self._lock:
+            self.calls.append(("scrape", url))
+        self._maybe_fail(url)
         if url not in self.pages:
-            return ScrapedPage(url=url, markdown="", status_code=404)
-        return ScrapedPage(url=url, markdown=self.pages[url], title=url, status_code=200)
+            return ScrapedPage(url=url, markdown="", status_code=self.statuses.get(url, 404))
+        return ScrapedPage(url=url, markdown=self.pages[url], title=url,
+                           status_code=self.statuses.get(url, 200))
 
 
 class FakeOpenAI:
@@ -120,9 +153,11 @@ class FakeOpenAI:
         self.parse_handler = parse_handler
         self.dims = dims
         self.calls: list[tuple[str, str]] = []
+        self.embedded_texts: list[str] = []  # everything that would have left the machine
 
     def embed(self, texts: list[str], model: str) -> Embeddings:
         self.calls.append(("embed", model))
+        self.embedded_texts.extend(texts)
         vectors = []
         for text in texts:
             digest = hashlib.sha256(text.encode("utf-8")).digest()

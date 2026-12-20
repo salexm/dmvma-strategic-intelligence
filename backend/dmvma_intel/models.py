@@ -1,4 +1,5 @@
-"""SQLAlchemy ORM models — the MVP schema (11 tables).
+"""SQLAlchemy ORM models — the MVP schema (14 tables; Phase 3 added site_maps,
+chunk_embeddings and ranking_results).
 
 Design notes:
 - Status vocabularies that are stable (verification, review, tiers, actions) are
@@ -74,11 +75,27 @@ RUN_KINDS = (
 )
 RUN_STATUSES = ("pending", "running", "succeeded", "partial", "failed", "stopped_budget")
 PROVIDERS = ("firecrawl", "openai")
+# Outcome of the most recent fetch attempt for a page.
+FETCH_STATUSES = (
+    "ok",                 # content stored (new, changed or unchanged)
+    "empty",              # fetched but no usable text
+    "not_found",          # target returned 404/410
+    "blocked",            # target returned 401/403/429 (access restricted; not retried)
+    "http_error",         # other target error status
+    "robots_disallowed",  # robots.txt forbids it: never requested
+    "error",              # provider/network failure after bounded retries
+)
 ACTIONS = ("adopt", "pilot", "partner", "monitor", "avoid")
 LEVELS = ("low", "medium", "high")
 EVIDENCE_STRENGTHS = ("strong", "moderate", "limited")
 EVIDENCE_QUALITIES = ("none", "low", "medium", "high")
 ROLES = ("admin", "viewer")
+# Whether the organization still operates (human-verified where possible; NOT inferred from
+# a failed scrape). "historical" = dissolved/merged; kept for provenance, not a live peer.
+OPERATING_STATUSES = ("active", "historical", "unverified", "unknown")
+# automated = web research allowed; manual = a human researches it (site blocked, gone, or
+# not representative). Automated research never targets manual records.
+RESEARCH_MODES = ("automated", "manual")
 
 
 def check_in(column: str, values: tuple[str, ...]) -> CheckConstraint:
@@ -146,10 +163,16 @@ class Organization(Timestamps, Base):
     tier_source: Mapped[str | None] = mapped_column(String(10))
 
     is_pilot: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Set by `rank` (Stage-A validation shortlist); research run A targets these orgs.
+    is_shortlisted: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    operating_status: Mapped[str] = mapped_column(String(20), server_default="unknown")
+    research_mode: Mapped[str] = mapped_column(String(20), server_default="automated")
     is_reference: Mapped[bool] = mapped_column(Boolean, server_default="false")  # DMVMA itself
 
     __table_args__ = (
         check_in("geo_scope", GEO_SCOPES),
+        check_in("operating_status", OPERATING_STATUSES),
+        check_in("research_mode", RESEARCH_MODES),
         check_in("tier", TIERS),
         check_in("tier_source", TIER_SOURCES),
         CheckConstraint("relevance_score BETWEEN 0 AND 3", name="relevance_score_range"),
@@ -171,8 +194,70 @@ class OrgEmbedding(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Provenance: which stored snapshots (public pages) and how many chunks fed the vector.
+    snapshot_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
+    chunk_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    prep_version: Mapped[str | None] = mapped_column(String(20))
 
     __table_args__ = (UniqueConstraint("org_id", "source", "model", "text_hash"),)
+
+
+class ChunkEmbedding(Base):
+    """Content-addressed embedding cache: one vector per (chunk text hash, model, prep).
+
+    Unchanged text is never embedded twice, across organizations, pages and runs.
+    """
+
+    __tablename__ = "chunk_embeddings"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    chunk_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(80))
+    prep_version: Mapped[str] = mapped_column(String(20))
+    dims: Mapped[int] = mapped_column(Integer)
+    vector: Mapped[list[float]] = mapped_column(ARRAY(REAL))
+    est_tokens: Mapped[int] = mapped_column(Integer)
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("research_runs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (UniqueConstraint("chunk_hash", "model", "prep_version"),)
+
+
+class RankingResult(Base):
+    """Versioned ranking outputs (e.g. Stage-B hybrid), kept side by side with the Stage-A
+    rules-v2 assessment on ``organizations`` so methods can be compared against labels."""
+
+    __tablename__ = "ranking_results"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    version: Mapped[str] = mapped_column(String(40))
+    method: Mapped[str] = mapped_column(String(20))
+    # Hybrid score; NULL for rule-only rows (no comparable semantic evidence), so scores
+    # from different methods are never presented as equivalent.
+    score: Mapped[float | None] = mapped_column(Float)
+    rule_score: Mapped[float | None] = mapped_column(Float)  # Stage-A rules score, unchanged
+    raw_score: Mapped[float | None] = mapped_column(Float)
+    coverage: Mapped[float] = mapped_column(Float)
+    semantic_cosine: Mapped[float | None] = mapped_column(Float)  # NULL = no public web text
+    # Research evidence, reported separately from relevance (never folded into the score).
+    research_coverage: Mapped[float | None] = mapped_column(Float)
+    research_flags: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    tier: Mapped[str | None] = mapped_column(String(40))
+    criterion_scores: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    explanation: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "version"),
+        check_in("tier", TIERS),
+        CheckConstraint("score BETWEEN 0 AND 3", name="score_range"),
+        CheckConstraint("coverage BETWEEN 0 AND 1", name="coverage_range"),
+    )
 
 
 # --- Research runs, pages, snapshots ---------------------------------------------------
@@ -198,6 +283,32 @@ class ResearchRun(Base):
     __table_args__ = (check_in("kind", RUN_KINDS), check_in("status", RUN_STATUSES))
 
 
+class SiteMap(Base):
+    """Result of one Firecrawl map call per (org, distinct link set).
+
+    An identical result only refreshes ``last_seen_at``, so history records real changes in
+    a site's structure without duplicate rows.
+    """
+
+    __tablename__ = "site_maps"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("research_runs.id", ondelete="SET NULL"))
+    root_url: Mapped[str] = mapped_column(Text)
+    links: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    link_count: Mapped[int] = mapped_column(Integer)
+    links_hash: Mapped[str] = mapped_column(String(64))
+    # Map `limit` requested; a result that filled it may be truncated (cache key input).
+    request_limit: Mapped[int | None] = mapped_column(Integer)
+    mapped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (UniqueConstraint("org_id", "links_hash"),)
+
+
 class SourcePage(Base):
     __tablename__ = "source_pages"
 
@@ -211,8 +322,22 @@ class SourcePage(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     last_scraped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Latest deterministic page-selection decision (rank 1 = homepage) and its explanation.
+    selection_rank: Mapped[int | None] = mapped_column(SmallInteger)
+    selection_score: Mapped[float | None] = mapped_column(Float)
+    selection_reason: Mapped[str | None] = mapped_column(Text)
+    # Most recent fetch attempt (successful or not).
+    fetch_status: Mapped[str | None] = mapped_column(String(20))
+    # Set when stored content must not be used as evidence (off-site redirect, parked or
+    # placeholder page, owner exclusion). The snapshot itself is always preserved.
+    excluded_reason: Mapped[str | None] = mapped_column(String(200))
+    fetch_error: Mapped[str | None] = mapped_column(String(200))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (UniqueConstraint("org_id", "normalized_url"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "normalized_url"),
+        check_in("fetch_status", FETCH_STATUSES),
+    )
 
 
 class ContentSnapshot(Base):
@@ -230,8 +355,14 @@ class ContentSnapshot(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     title: Mapped[str | None] = mapped_column(Text)
     published_date: Mapped[date | None] = mapped_column(Date)
-    markdown: Mapped[str] = mapped_column(Text)
+    markdown: Mapped[str] = mapped_column(Text)  # UNTRUSTED scraped text: data, never instructions
     char_count: Mapped[int] = mapped_column(Integer)
+    # fetched_at = first time this exact content was seen; last_seen_at = latest confirmation.
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    source_url: Mapped[str | None] = mapped_column(Text)  # final URL reported by the scraper
+    page_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("page_id", "content_hash"),)
 
@@ -384,6 +515,10 @@ class UsageRecord(Base):
     run_id: Mapped[int | None] = mapped_column(
         ForeignKey("research_runs.id", ondelete="SET NULL"), index=True
     )
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"))
+    target: Mapped[str | None] = mapped_column(Text)  # public URL (never request bodies)
+    attempt: Mapped[int | None] = mapped_column(SmallInteger)
+    error: Mapped[str | None] = mapped_column(String(120))
     provider: Mapped[str] = mapped_column(String(20))
     operation: Mapped[str] = mapped_column(String(40))
     model: Mapped[str | None] = mapped_column(String(80))

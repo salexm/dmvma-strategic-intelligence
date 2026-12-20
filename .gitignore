@@ -31,6 +31,11 @@ private/
 *.db
 *.sqlite
 *.sqlite3
+# Database dumps and backups (research data stays local)
+*.dump
+*.pgdump
+*.backup
+*.sql.gz
 
 # Test / tooling artifacts
 .coverage

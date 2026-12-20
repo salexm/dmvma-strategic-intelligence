@@ -21,13 +21,15 @@ BACKEND = Path(__file__).resolve().parents[1]
 VERSIONS = BACKEND / "alembic" / "versions"
 
 
-def _load_initial_migration():
-    path = next(VERSIONS.glob("*_initial_schema.py"))
-    spec = importlib.util.spec_from_file_location("initial_schema", path)
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
+def _load_migrations():
+    modules = []
+    for path in sorted(VERSIONS.glob("*.py")):
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        modules.append(module)
+    return modules
 
 
 def _alembic_config(url: str) -> Config:
@@ -46,8 +48,9 @@ def test_all_tables_compile_for_postgres() -> None:
 
 
 def test_rls_covers_every_table() -> None:
-    migration = _load_initial_migration()
-    assert set(Base.metadata.tables) <= set(migration.RLS_TABLES)
+    """Every table created by any migration must enable deny-by-default RLS."""
+    covered = {t for m in _load_migrations() for t in getattr(m, "RLS_TABLES", ())}
+    assert set(Base.metadata.tables) <= covered
 
 
 # --- Integration (dedicated test database) ------------------------------------------------
@@ -110,6 +113,10 @@ def test_rls_enabled_on_all_tables(migrated) -> None:
         "VALUES ('Org', 'org', 3.5)",
         "INSERT INTO organizations (canonical_name, normalized_name, geo_scope) "
         "VALUES ('Org', 'org', 'mars')",
+        "INSERT INTO organizations (canonical_name, normalized_name, operating_status) "
+        "VALUES ('Org', 'org', 'thriving')",
+        "INSERT INTO organizations (canonical_name, normalized_name, research_mode) "
+        "VALUES ('Org', 'org', 'robotic')",
     ],
 )
 def test_check_constraints_reject_invalid_values(migrated, statement: str) -> None:
@@ -167,6 +174,33 @@ def test_duplicate_normalized_name_rejected(migrated) -> None:
 
 
 @pytest.mark.integration
+def test_phase3_constraints(migrated) -> None:
+    with migrated.begin() as conn:
+        org_id = conn.execute(text(
+            "INSERT INTO organizations (canonical_name, normalized_name) "
+            "VALUES ('Synthetic Org', 'synthetic org') RETURNING id")).scalar_one()
+    statements = [
+        ("INSERT INTO source_pages (org_id, url, normalized_url, discovered_via, fetch_status) "
+         "VALUES (:o, 'https://a.example.org', 'https://a.example.org', 'map', 'teleported')",
+         CHECK_VIOLATION),
+        ("INSERT INTO ranking_results (org_id, version, method, score, coverage) "
+         "VALUES (:o, 'v', 'hybrid', 3.5, 1)", CHECK_VIOLATION),
+        ("INSERT INTO chunk_embeddings (chunk_hash, model, prep_version, dims, vector, "
+         "est_tokens) VALUES ('h', 'm', 'p', 1, '{1}', 1), ('h', 'm', 'p', 1, '{1}', 1)",
+         UNIQUE_VIOLATION),
+        ("INSERT INTO site_maps (org_id, root_url, link_count, links_hash) "
+         "VALUES (999999, 'https://a.example.org', 0, 'x')", FK_VIOLATION),
+    ]
+    for statement, code in statements:
+        with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+            conn.execute(text(statement), {"o": org_id})
+        assert _sqlstate(err.value) == code, statement
+    with migrated.begin() as conn:  # a rule-only row: NULL score is allowed (never 0)
+        conn.execute(text("INSERT INTO ranking_results (org_id, version, method, score, "
+                          "coverage) VALUES (:o, 'v2', 'rule_only', NULL, 0)"), {"o": org_id})
+
+
+@pytest.mark.integration
 def test_downgrade_removes_all_tables(pg_url: str) -> None:
     cfg = _alembic_config(pg_url)
     command.upgrade(cfg, "head")
@@ -177,3 +211,4 @@ def test_downgrade_removes_all_tables(pg_url: str) -> None:
     finally:
         engine.dispose()
     assert remaining == set()
+

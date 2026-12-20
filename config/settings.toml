@@ -4,6 +4,9 @@
 [budget]
 # Hard per-run limits enforced by BudgetGuard BEFORE each request is sent.
 max_orgs_per_run = 5
+# Shortlist validation (live run A) touches the 30-org shortlist + DMVMA with at most 2 pages
+# each. Owner-approved 2026-12-20.
+max_orgs_per_validation_run = 31
 max_pages_per_org = 10
 max_firecrawl_credits_per_run = 200
 max_openai_usd_per_run = 5.0
@@ -18,7 +21,11 @@ backoff_base_seconds = 2.0
 max_concurrency = 2
 
 [models]
-# VERIFY model names against the official OpenAI models page before any live run.
+# Verified 2026-12-20 (developers.openai.com): text-embedding-3-small is current, $0.02/1M
+# input tokens, 8192 tokens/input, 2048 inputs and 300k tokens per request.
+# WARNING: gpt-5 and gpt-5-mini reached their shutdown date on 2026-12-11 (official
+# deprecations page). The three generation models below MUST be replaced (owner decision)
+# before Phase 4; Phase 3 uses only the embedding model.
 embedding = "text-embedding-3-small"
 extraction = "gpt-5-mini"
 judge = "gpt-5-mini"
@@ -40,7 +47,9 @@ output = 2.0
 input = 1.25
 output = 10.0
 
-# Estimated Firecrawl credits per operation. VERIFY against Firecrawl docs.
+# Firecrawl credits per operation, verified 2026-12-20 (docs.firecrawl.dev/billing): scrape
+# 1/page, map 1/call. Cached Firecrawl results still cost 1 credit. Blocked pages
+# (401/403/429) and requests that return no document cost 0. Parsed PDFs cost +1/PDF page.
 [firecrawl_credits]
 scrape = 1
 map = 1

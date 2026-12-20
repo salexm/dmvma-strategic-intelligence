@@ -13,6 +13,16 @@ Provider budget alerts are not hard limits, so every billable request goes throu
    usage and still applies caps, so a dry run shows where a real run would stop.
 
 Retries are counted naturally: the retry loop wraps ``run``, so each attempt reserves.
+
+A failed request is charged its estimate unless the exception carries ``charged_meters``:
+provider clients set that only where the provider documents that nothing is billed (e.g. a
+Firecrawl error response with no document). Client-side timeouts keep the conservative
+estimate, because the provider may have finished — and billed — the work.
+
+Two different safety margins exist and both are applied:
+- **per request** (``run``): each in-flight request reserves ``estimate × (1 + margin)``;
+- **per plan** (``plan_shortfalls``): before a live run starts, the whole dry-run plan
+  times ``(1 + margin)`` must fit under each cap, so a run is not cut off half-way.
 """
 
 from __future__ import annotations
@@ -21,6 +31,7 @@ import threading
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from dmvma_intel.config import BudgetConfig, TokenPrice
 
@@ -55,6 +66,8 @@ class UsageEvent:
     succeeded: bool = True
     tokens_in: int | None = None
     tokens_out: int | None = None
+    context: dict[str, Any] = field(default_factory=dict)  # org_id, target URL, attempt
+    error: str | None = None
 
 
 @dataclass
@@ -98,21 +111,27 @@ class BudgetGuard:
         fn: Callable[[], T],
         model: str | None = None,
         measure: Callable[[T], Measured] | None = None,
+        context: dict[str, Any] | None = None,
     ) -> T | None:
+        ctx = dict(context or {})
         if self.dry_run:
             with self._lock:
                 self._check(estimate, include_margin=False)
                 for meter, amount in estimate.items():
                     self._spent[meter] += amount
-            self._emit(UsageEvent(provider, operation, model, dict(estimate), dry_run=True))
+            self._emit(UsageEvent(provider, operation, model, dict(estimate), dry_run=True,
+                                  context=ctx))
             return None
 
         reservation = self._reserve(estimate)
         try:
             result = fn()
-        except Exception:
-            self._settle(reservation, estimate)
-            self._emit(UsageEvent(provider, operation, model, dict(estimate), succeeded=False))
+        except Exception as exc:
+            charged = getattr(exc, "charged_meters", None)
+            actual = dict(estimate) if charged is None else dict(charged)
+            self._settle(reservation, actual)
+            self._emit(UsageEvent(provider, operation, model, actual, succeeded=False,
+                                  context=ctx, error=_describe(exc)))
             raise
 
         measured = measure(result) if measure else Measured(dict(estimate))
@@ -125,12 +144,26 @@ class BudgetGuard:
                 dict(measured.meters),
                 tokens_in=measured.tokens_in,
                 tokens_out=measured.tokens_out,
+                context=ctx,
             )
         )
         return result
 
-    def record_cache_hit(self, provider: str, operation: str, model: str | None = None) -> None:
-        self._emit(UsageEvent(provider, operation, model, {}, cache_hit=True))
+    def record_cache_hit(
+        self,
+        provider: str,
+        operation: str,
+        model: str | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> None:
+        self._emit(UsageEvent(provider, operation, model, {}, cache_hit=True,
+                              context=dict(context or {})))
+
+    def preload(self, spent: Meters) -> None:
+        """Restore usage already spent by an interrupted run, so a resume keeps its caps."""
+        with self._lock:
+            for meter, amount in spent.items():
+                self._spent[meter] += amount
 
     def spent(self, meter: str) -> float:
         with self._lock:
@@ -180,6 +213,26 @@ class BudgetGuard:
         self.events.append(event)
         if self.on_usage:
             self.on_usage(event)
+
+
+def _describe(exc: BaseException) -> str:
+    """Short, secret-free error label for usage records (no messages from untrusted bodies)."""
+    status = getattr(exc, "status", None)
+    code = getattr(exc, "code", None)
+    parts = [type(exc).__name__] + [str(p) for p in (status, code) if p]
+    return ":".join(parts)[:120]
+
+
+def plan_shortfalls(planned: Meters, caps: Meters, safety_margin: float) -> list[str]:
+    """Plan-level check: every estimated meter × (1 + margin) must fit its cap."""
+    problems = []
+    for meter, amount in planned.items():
+        need = amount * (1 + safety_margin) if meter in ESTIMATED_METERS else amount
+        cap = caps.get(meter, 0.0)
+        if need > cap + 1e-9:
+            problems.append(f"{meter}: plan {amount:.4f} (with margin {need:.4f}) exceeds cap "
+                            f"{cap:.4f}")
+    return problems
 
 
 def openai_cost_usd(
