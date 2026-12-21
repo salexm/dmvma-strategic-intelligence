@@ -56,6 +56,63 @@ data/*.xlsx ─► ingest (local) ─► organizations
 - **Scales to 30–50 orgs without re-architecture:** organization-level work units,
   idempotent upserts, resumable runs, bounded thread-pool concurrency, per-org page caps.
 
+## Phase 4: extraction and evidence verification
+
+| Module | Responsibility |
+|---|---|
+| `extraction.py` | Output schema; evidence text (plain text, contact details redacted, versioned); chunking; prompts with untrusted-data delimiters; confidentiality guard; Stage A; deduplicated persistence; stale detection; cached runner |
+| `verification.py` | Stage B AI assessment: batches per source, IDs assigned by code, verdict-to-status mapping |
+| `consolidation.py` | Near-duplicate groups (reporting phrases ignored for comparison only) and conflicting aggregate metrics with period, population and definition notes. Derived links only; nothing merged |
+| `review.py` | Stage C CSV export/import (all-or-nothing, content-hash and edit checks, append-only history); `approved_findings()` gateway for Phase 5 |
+| `openai_client.parse` | Responses API, strict JSON-schema Structured Outputs, `store: false`, no tools, typed refusal/truncation/invalid errors that carry billed usage |
+
+```
+eligible snapshots (pilot, selected, not excluded, latest) ─► evidence text ─► chunks
+   ─► cache hit? ─► confidentiality guard ─► gpt-6.1-terra (strict schema) ─► Stage A
+   ─► findings (dedup by claim) + evidence rows ─► Stage B: gpt-6.2-sol on Stage-A-passing
+   evidence only ─► auto_status ("AI-checked") ─► review CSV ─► human decision
+   ─► approved_findings() ─► Phase 5
+```
+
+### Design decisions
+
+- **Identifiers are never model output.** Each request carries one source, so snapshot IDs
+  come from code. The judge's item IDs are local labels mapped back by code, and invented
+  IDs are ignored.
+- **Deterministic before probabilistic.** Stage A checks the following before any judge
+  call:
+  - the excerpt is in the stored text;
+  - every number in the claim appears in the excerpt;
+  - every stored metric and date appears in the excerpt;
+  - there is no injection-like text.
+
+  Fabricated evidence is never paid for twice and can never become `supported`; a database
+  CHECK enforces that independently of the code.
+- **A different, stronger judge model.** This reduces correlated errors with the
+  extractor. Verdicts are stored per evidence row; the finding takes the best verified
+  verdict.
+- **Defense in depth against prompt injection:**
+  - per-request random delimiters, and delimiter sequences stripped from page text;
+  - explicit data-not-instructions rules;
+  - no tools, schema-constrained output and `store: false`. That is an API storage
+    setting, not a guarantee of zero provider retention, which is why only public text
+    is ever sent;
+  - Stage A verbatim matching and injection-pattern flags.
+- **Bounded worst-case cost.** Reasoning tokens are billed as output, so the estimate uses
+  the full `max_output_tokens` allowance. Unusable outputs (refusal, truncation, invalid)
+  are charged their actual usage, cached and never retried automatically.
+- **Reproducible and versioned.** The cache keys cover text version, prompt version,
+  schema version and model. Older extractions and assessments stay. A changed snapshot
+  makes its evidence stale instead of silently re-pointing it.
+- **Qualifications travel with approvals.** Reviewer caveats (historical, advertised,
+  self-reported, currency, no outcomes, count-once) are standard `Q-…` tags in the review
+  note. Content is never edited in place. A needed correction (e.g. dropping an unrelated
+  stored metric) keeps the finding pending until a correction-history mechanism exists.
+- **Human review is the only gate to Phase 5.** The CSV import rejects edited content,
+  duplicate or unknown IDs and missing reviewers, and refuses to approve findings that
+  failed Stage A or have stale evidence. It also neutralizes spreadsheet formulas in
+  scraped text.
+
 ## Phase 3: research pipeline
 
 | Module | Responsibility |

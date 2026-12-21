@@ -1,0 +1,57 @@
+# Phase 4 configuration: structured extraction + evidence verification. Public, non-secret,
+# generic (no organization names or DMVMA-internal content). Models and prices come from
+# config/settings.toml ([models].extraction / .judge, [pricing]).
+version = "phase4-v1"
+
+[extraction]
+# extract-v2: funding_resilience = the organization's OWN revenue (not grants it gives).
+# Not re-run on the C1 findings (they keep extract-v1 provenance).
+prompt_version = "extract-v2"
+schema_version = "finding-schema-v1"
+# evtext-v2: lines that carried an email address or phone number are dropped entirely
+# (contact lines are never evidence and often name staff); remaining contacts redacted.
+text_version = "evtext-v2"
+reasoning_effort = "low"
+max_output_tokens = 6000         # hard bound on billed output (incl. reasoning tokens)
+max_chunk_chars = 12000          # longer pages are split at line boundaries
+max_findings_per_chunk = 15
+chars_per_token = 3.0            # conservative input estimate (English is ~4 chars/token)
+prompt_overhead_tokens = 1500    # system prompt + schema + framing, per call
+# Pages whose OWN last URL segment is one of these are staff directories or biographies:
+# skipped (owner decision 2026-12-20, personal-data minimisation) and reported as gaps.
+exclude_page_terms = ["team", "staff", "board", "people", "leadership", "bio", "bios",
+  "biography", "biographies", "directors", "our-team", "our-staff", "meet-the-team",
+  "team-members", "who-we-are-team", "faculty"]
+
+[stage_a]
+min_excerpt_chars = 20           # shorter "excerpts" ("Donate") prove nothing
+max_excerpt_chars = 600
+max_claim_chars = 300
+fuzzy_min_ratio = 0.90           # near-verbatim: shown to reviewers, never "supported"
+# A page containing any of these phrases is flagged; findings whose excerpt contains one
+# are flagged and can never be "supported" (indirect prompt-injection defence).
+injection_patterns = ["ignore previous instructions", "ignore all previous",
+  "disregard the above", "disregard previous", "system prompt", "you are chatgpt",
+  "you are an ai", "as an ai language model", "new instructions:", "<|im_start|>",
+  "assistant:", "developer message", "override your instructions"]
+
+[verification]
+# judge-v2: also checks the capability area (area_fits) using the shared definitions.
+prompt_version = "judge-v2"
+reasoning_effort = "low"
+max_output_tokens = 4000
+batch_size = 10                  # findings assessed per call (same source page)
+context_chars = 400              # source text shown on each side of the excerpt
+prompt_overhead_tokens = 1200
+
+# --- Live-run presets (each needs explicit owner approval; caps ≤ settings.toml ceilings) ---
+
+[runs.extract_pilot]
+description = "Structured extraction over the usable pilot snapshots (no scraping)"
+max_openai_usd = 2.00
+max_openai_calls = 120
+
+[runs.assess_pilot]
+description = "Stage B AI evidence assessment of Stage-A-passing findings"
+max_openai_usd = 3.00
+max_openai_calls = 120

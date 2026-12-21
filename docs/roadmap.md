@@ -8,7 +8,7 @@ results report, and a stop for review.
 | 1 | Foundation | 2.5 h | ✅ Done (2026-12-15) | — |
 | 2 | Ingestion + Stage-A ranking | 4.5 h | ✅ Done, approved (2026-12-17) | — |
 | 3 | Research pipeline + Stage-B ranking | 5.5 h | ✅ Done, approved (2026-12-20) | A, correction run, B: executed |
-| 4 | Extraction + verification | 6 h | Next, not started; models must be replaced first (see Phase 4 handover) | C: extraction + judge (re-estimate after model choice) |
+| 4 | Extraction + verification | 6 h | ✅ Done (2026-12-20): C1 + C2 run ($0.69); 35 findings human-approved | C1 extraction, C2 AI assessment: executed |
 | 5 | Benchmark + recommendations | 5 h | | D: recommendation drafting; internal-context decision |
 | 6 | FastAPI read API | 3.5 h | | — |
 | 7 | Frontend (4 pages) | 8 h | | — |
@@ -251,69 +251,173 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Deferred to future approved runs:** embedding refresh, PDF extraction, further
   scraping, and the remaining manual research. No paid request is pending.
 
-## Phase 4 handover (extraction + verification) — not started
+## Phase 4 results (2026-12-20, offline only; no paid request made)
 
-**Goal:** turn the stored pilot snapshots into source-backed findings. Each finding is a
-claim plus a verbatim excerpt, automatically checked and then human-reviewed, so that
-Phase 5 benchmarking and recommendations rest only on approved evidence.
+- **Models**, verified 2026-12-20 on developers.openai.com: all current, 1.05M context,
+  128k max output, strict Structured Outputs. Reasoning tokens are billed as output.
+  - Extraction: `gpt-6.1-terra` at $1.00 / $5.00 per 1M input / output tokens, reasoning
+    effort low.
+  - Assessment: `gpt-6.2-sol` at $2.00 / $10.00, a stronger and different model than the
+    extractor.
+  - Fallback: `gpt-6-luna` at $0.10 / $0.50 is configured.
+  - The retired `gpt-5` and `gpt-5-mini` are unpriced, so they can't be called.
+- **Built:**
+  - Strict-schema extraction over stored snapshots (Responses API, `store: false`, no
+    tools); evidence text with contact details redacted; untrusted-data delimiters.
+  - A confidentiality guard (public data only, plus a check against confidential profile
+    text).
+  - Stage A deterministic validation, deduplication with multi-source evidence, versioned
+    caching, stale detection.
+  - Stage B AI assessment and the Stage C review CSV round-trip with append-only history.
+  - The `approved_findings()` gateway, and the CLI: `extract`, `assess`, `review-export`,
+    `review-import`, `findings-summary` (all dry-run by default).
+- **Schema:** migration `98b2511f3906`.
+  - New tables: `extractions`, `finding_evidence`, `finding_assessments`, `finding_reviews`.
+  - New `findings` columns; `impl_status` adds `unknown`.
+  - CHECK: `supported` requires Stage A. RLS is enabled on every new table.
+- **Tests:** 310 passed (54 new); ruff clean.
+- **Dry run on the real pilot:**
+  - 47 pages → 48 chunks, 153k characters of evidence text.
+  - Extraction worst case $1.51 (every call at the output cap) → **$1.76 with margin, cap
+    $2.00**. Realistic ≈ $0.43.
+  - Assessment is planned after extraction from the real findings: realistic ≈ $1.04, high
+    ≈ $2.17, cap $3.00.
+  - **Total Phase 4 cap: $5.00.**
 
-1. **Approvals before any paid request (approval point C).**
-   - Choose the extraction and judge models: the configured `gpt-5` and `gpt-5-mini` were
-     shut down on 2026-12-11. The deprecations page lists `gpt-6.2-sol` and
-     `gpt-6.1-terra` as replacements.
-   - Re-verify model availability, structured-output support and prices on the official
-     pages, and update `config/settings.toml` (`[models]` and `[pricing]`).
-   - Dry-run the cost from stored snapshot sizes, set a cap (planning figure was ≤ $5),
-     and get explicit approval for that specific run.
-2. **Input.** Only stored `content_snapshots` of the 5 pilot orgs; no new scraping.
-   - Exclude pages with an `excluded_reason`.
-   - Scraped text is untrusted data: delimit it in the prompt, expose no tools, ignore
-     instructions inside it, and render it as plain text.
-   - Only public text may be sent: `ensure_external_allowed(PUBLIC)`. The DMVMA profile and
-     baseline never go to the model unless written authorization exists.
-3. **Extraction.**
-   - One structured-output call per page (or per chunk for long pages) with a Pydantic
-     schema: `category`, `claim`, `impl_status` (implemented / historical /
-     under_development / planned / unverified), `excerpt` (verbatim), `publication_date`
-     (or null), `is_inferred`, `uncertainty`.
-   - Versioned prompt (`prompt_version`); every call goes through BudgetGuard.
-   - Idempotency: `claim_hash` is unique per org; cache by (snapshot hash, model, prompt
-     version), so reruns re-extract nothing.
-4. **Verification (AI-checked, never "verified").**
-   - First a deterministic check: the excerpt must be found in the snapshot (normalized,
-     fuzzy) and `char_start`/`char_end` and `match_score` are recorded.
-   - Then an LLM judge sets `auto_status` (supported / partial / unsupported /
-     contradicted / needs_review).
-   - A finding whose excerpt can't be located is never `supported`.
-5. **Human review.** CSV round-trip into `review_status`. Only approved findings feed
-   Phase 5.
-6. **Missing data.**
-   - No evidence for a capability means unknown (NULL), never 0.
-   - Coverage and evidence quality are reported separately from scores.
-   - Absence of a page is not evidence of absence of a program.
-7. **Phase 5 objectives (preview).**
-   - Score 8 capability areas (0–3 or unknown) against the approved DMVMA profile:
-     `artist_access_development`, `funding_resilience`, `local_promotion_events`,
-     `wellness_accessibility`, `digital_utility_trust`, `marketing_outreach`,
-     `partnerships`, `volunteer_sustainability`.
-   - Draft recommendations (adopt / pilot / partner / monitor / avoid), each citing
-     human-approved findings and checking whether DMVMA already has the capability.
-   - Benchmarking is qualitative: never claim peers outperform DMVMA quantitatively.
-   - A recommendation is published only if it is approved AND every cited finding is
-     human-approved.
+### Live run C1: extraction (2026-12-20; organization-level details are private)
+
+- **Run:** 5 pilot orgs, 46 pages. One staff-listing page was skipped to minimize personal
+  data; lines carrying contact details are dropped (text `evtext-v2`).
+- **Calls:** 47 `gpt-6.1-terra` calls, all succeeded, no retries, under 4 minutes.
+- **Tokens, provider-reported:** 71,649 input and 31,741 output (reasoning included).
+  - **Estimated cost $0.230** at list price; the API does not return cost.
+  - Plan was $1.50 worst case ($1.73 with margin) against a $2.00 cap.
+- **Findings:** 265 unique, with 270 evidence rows (5 claims deduplicated across pages).
+  - **Stage A: all 265 passed with exact verbatim matches.**
+  - Flags: 22 `metric_not_in_excerpt` (metrics written as words, e.g. "five-day", have no
+    digits to verify and are dropped); 2 `inferred`.
+  - Delivery status: implemented 176, historical 45, unknown 29, planned 12,
+    under_development 3.
+- **Quality gap:** near-duplicate claims from the same excerpt are not merged. Matching is on
+  exact normalized wording, so phrasings like "says…" or "states that…" stay separate.
+- **Coverage:** 2 of 5 orgs have findings in all 8 areas; 1 org misses 1 area; 2 orgs miss
+  4 areas each. Digital utility and partnerships are thin everywhere, and impact evidence
+  is mostly self-reported totals.
+- **C2 dry run** (actual findings): 270 items in 51 batches; worst case $2.32 ($2.67 with
+  margin) against a $3.00 cap → fits.
+
+### Consolidation and live run C2: assessment (2026-12-20; details private)
+
+- **Offline additions:**
+  - Near-duplicate grouping (reporting phrases and the org's own name ignored for
+    comparison only). **Equivalent** = identical normalized content, or very similar with
+    shared evidence. Otherwise the pair is a **possible duplicate** for review. Nothing is
+    merged.
+  - Conflicting aggregate metrics are linked, with likely explanations (reporting period,
+    population, measurement definition). Prices, fees, discounts and eligibility rules are
+    not compared.
+  - Verdicts are reused only for equivalent claims citing the identical excerpt of the
+    same snapshot.
+  - `funding_resilience` = the organization's **own** revenue (`extract-v2`, not re-run on
+    C1). Missing funding evidence is unknown, not absent.
+  - Judge `judge-v2` adds `area_fits`. Review CSV gets priorities P1, P2, P3.
+- **Real data, before C2:** 3 equivalent groups, 13 ambiguous groups, 7 metric-conflict
+  links (all aggregate figures of one org). The first, looser rule produced 102 conflicts,
+  almost all false positives (price tiers, eligibility durations), so it was tightened.
+- **C2:** 51 `gpt-6.2-sol` calls, all succeeded, no retries.
+  - **Tokens, provider-reported:** 119,829 input and 22,424 output.
+  - **Estimated cost $0.464** (plan $2.37 worst case, $2.73 with margin, against a $3.00
+    cap).
+- **Verdicts (270 evidence rows):** 253 supported, 17 partial, 0 unsupported or uncertain.
+- **Findings:** 248 supported, 17 partial.
+  - Judge flags: 14 status mismatches (mostly announced programs worded as delivered),
+    7 overstatements, 8 questioned capability areas.
+  - All of it is AI-checked only; nothing is approved.
+- **Phase 4 live total:** $0.694 (C1 $0.230 + C2 $0.464) of the $5.00 budget.
+- **Human-review CSV:** P1 55, P2 19, P3 191 findings; all still pending.
+- **Tests:** 335 passed; ruff clean.
+
+### Human review (2026-12-20; details private)
+
+- **Packet:** 46 strategically selected findings in 6 thematic batches, balanced across the
+  5 pilot orgs. The owner reviewed them with AI assistance.
+- **Result:** 35 approved (reviewer recorded, timestamped, append-only history); 230 still
+  pending. 11 pending items need clarification.
+  - One of those 11 cannot be approved yet: its stored metric is unrelated to its claim, so
+    excluding the metric needs a correction mechanism (original kept, correction recorded)
+    that does not exist yet.
+- **Qualifications:** recorded as standard tags in the review notes (see the data
+  dictionary). Claims, excerpts, statuses and assessments are unchanged.
+- **Integrity checks:**
+  - every review's content hash matches its finding;
+  - all approved excerpts sit exactly at their stored offsets;
+  - all snapshot hashes recompute correctly;
+  - re-importing the same file is a no-op.
+- **Bug found and fixed:** the review import corrupted multi-line excerpts (it split lines
+  before CSV parsing). All-or-nothing validation rejected the whole file, so nothing was
+  applied. A regression test now covers this.
+- **Approved coverage by area:**
+
+  | Area | Approved findings | Orgs covered |
+  |---|---|---|
+  | Artist development | 9 | 4 |
+  | Funding mechanisms | 8 | 4 |
+  | Events | 6 | 4 |
+  | Wellness | 6 | 2 |
+  | Partnerships | 2 | 2 |
+  | Volunteers | 2 | 1 |
+  | Digital | 1 | 1 |
+  | Marketing | 1 | 1 |
+
+- **Phase 5 readiness:** enough for a scoped, qualitative pilot on artist development,
+  revenue mechanisms (not revenue), live events and wellness referral design. Not enough to
+  score all 8 areas; digital, marketing, partnerships and volunteers stay unknown unless
+  more findings are approved. No quantitative or outcome comparisons.
+
+### Phase 4 limitations
+
+- **Exact deduplication only.** It uses the normalized claim wording; paraphrased
+  duplicates across pages remain for the reviewer to merge or reject.
+- **Fuzzy matches are flagged, not verified.** They are shown with the real source span so
+  a reviewer can check them.
+- **Coverage gaps stay unknown.** Thin impact and partnership evidence from Phase 3 is
+  reported as unknown. PDFs are not parsed.
+- **No independent check of the extractor's choices.** Stage B checks support for what was
+  extracted, not what was missed (recall); human review samples that.
+- **Personal data is minimized but not removed.** Contact details are redacted, and the
+  prompt forbids details about private individuals, but staff names on team pages can
+  still reach the model.
+
+## Phase 5 preparation (design only; not started)
+
+- **Input:** only `approved_findings()`, which means human-approved, Stage-A-passing, with
+  current evidence.
+- **Benchmark:** score each of the 8 capability areas per organization (0–3 or unknown).
+  Record coverage and evidence quality separately, and cite finding IDs.
+- **Gap analysis:** compare against the approved DMVMA profile **locally**. The profile is
+  never sent to a model without written authorization (decision point D).
+- **Recommendations** (adopt / pilot / partner / monitor / avoid), each with:
+  - implementation steps, priority, effort, KPIs;
+  - an explicit "does DMVMA already have this?" check against the profile;
+  - citations of approved findings.
+
+  Publish only if the recommendation is approved AND every cited finding is approved.
+- **Never fabricate:** no numeric performance comparisons where internal metrics are
+  missing; unknown stays unknown.
 
 ## Resume checklist (start of next session)
 
 1. `docker compose up -d --wait`, then from `backend/`: `alembic upgrade head` (head
-   `f82e40a94d7b`), `pytest -q`, `ruff check .`.
-2. Read `CLAUDE.md`, this roadmap, and the private `private/HANDOVER.md` (pilot,
-   organization-specific corrections, run reports, Firecrawl balance).
-3. Check that nothing paid is pending: `run-summary <id>`, plus `usage_records` for the
-   latest runs.
-4. **Owner decisions still open:**
-   - Phase 4 models, budget and approval point C.
-   - Clarification of the 3 DMVMA-related records.
-   - Independent labels (semantic calibration and ranking evaluation).
-   - Approval of the deferred refreshes: stale embedding, PDF parsing, non-pilot research.
-5. Start Phase 4 with the offline build first: schema and prompt, fakes, tests. Then a dry
-   run, then a live run only after explicit approval.
+   `3368a8515fb8`), `pytest -q`, `ruff check .`.
+2. Read `CLAUDE.md`, this roadmap and the private `private/HANDOVER.md` (review packet,
+   pending clarifications, approved coverage).
+3. **Owner decisions open:**
+   - Approval to start Phase 5 (a scoped, qualitative pilot) and its model and budget.
+   - Whether to approve more pending findings first (digital, marketing, partnerships,
+     volunteers).
+   - Clarification of the 11 pending items.
+   - A correction mechanism for findings with stored metrics unrelated to their claim.
+   - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
+     the deferred Phase 3 refreshes.
+4. Phase 5 reads only `review.approved_findings()` and must honor the review qualification
+   tags.

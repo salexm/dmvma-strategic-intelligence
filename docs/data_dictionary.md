@@ -8,12 +8,17 @@ external services without authorization.
 
 | Field | Values | Meaning |
 |---|---|---|
-| `impl_status` | implemented, historical, under_development, planned, unverified | Delivery stage of a claimed program (same scale as the DMVMA baseline) |
+| `impl_status` | implemented, historical, under_development, planned, unverified, unknown | Delivery stage of a claimed program (same scale as the DMVMA baseline). `unknown`: the source does not say, and it is never assumed to be implemented |
 | `auto_status` | supported, partial, unsupported, contradicted, needs_review | Automated check result (deterministic match + LLM judge). Shown as "AI-checked", never "verified" |
 | `review_status` | pending, approved, rejected | Human review; the only status that allows publication |
 | `fetch_status` | ok, empty, not_found, blocked, http_error, robots_disallowed, error | Outcome of a page's latest fetch attempt |
 | `operating_status` | active, historical, unverified, unknown | Whether an organization still operates. Set by owner-verified corrections, never inferred from a failed scrape |
 | `research_mode` | automated, manual | Manual records (blocked, unresolvable or non-representative sites) are never automated research targets |
+| `match_method` | exact, normalized, fuzzy, not_found | How Stage A located an excerpt in the stored text. Only exact or normalized counts as verbatim |
+| `evidence_state` | current, stale | Stale: the cited snapshot is no longer the latest for its page, or the page is excluded |
+| extraction `status` | succeeded, refused, truncated, invalid, filtered | Outcome of one structured-extraction call. Failures are cached, so they are not paid for twice |
+| assessment `verdict` | supported, partial, unsupported, uncertain | Stage B AI evidence assessment (AI-checked, not verification) |
+| review `decision` | approved, rejected | Human review decision (append-only history) |
 | `tier` | core_peer, strategic_benchmark, capability_analog, potential_partner, commercial_platform, low_relevance | Relationship to DMVMA; separate from the relevance score |
 | `geo_scope` | dmv, us_regional, national, international, unknown | Normalized geography |
 | `capability_area` | artist_access_development, funding_resilience, local_promotion_events, wellness_accessibility, digital_utility_trust, marketing_outreach, partnerships, volunteer_sustainability | The 8 benchmarking priorities |
@@ -33,7 +38,32 @@ Scores use a 0–3 scale. **NULL means unknown, never 0**; 0 is reserved for a v
 | `source_pages` | Selected pages per organization | Unique per (org, normalized URL); `selection_rank/score/reason` explain the selection; `fetch_status` records the latest attempt; `excluded_reason` (off-site redirect, parked, placeholder, or `owner:` exclusion) keeps the content out of evidence and embeddings |
 | `content_snapshots` | Scraped markdown per page per content hash | **Untrusted text.** `fetched_at` first seen, `last_seen_at` latest confirmation; a changed page adds a row (history) |
 | `ranking_results` | Versioned ranking outputs (`hybrid-v1-provisional`, `hybrid-v2-provisional`) | `method` hybrid or rule_only; `score` is NULL for rule_only (never compared with hybrid scores); `rule_score` = unchanged rules-v2; `research_coverage` + `research_flags` kept separate from relevance; cosine NULL = unavailable |
-| `findings` | Claim + evidence excerpt + automated check + human review | Must reference a stored snapshot (FK), which proves the source was collected |
+| `findings` | Claim + primary evidence + automated check + human review | Must reference a stored snapshot (FK). Deduplicated per org by `claim_hash` (capability area + normalized claim). Has `capability_area`, `category` (finding type), `metrics` and `date_mentions` (only values found verbatim in the excerpt), `flags`, `stage_a_passed`, `evidence_state`. CHECK: `auto_status = 'supported'` requires `stage_a_passed` |
+| `extractions` | One structured-extraction call per (snapshot chunk, model, prompt, schema) | The cache key includes the hash of the exact text sent. Stores the validated output, tokens and cost |
+| `finding_evidence` | Every excerpt supporting a finding | Offsets into the versioned evidence text, `match_method`/`score`, per-excerpt `stage_a_passed` and `flags`. Independent sources are kept when claims are deduplicated |
+| `finding_assessments` | Stage B verdict per evidence row and model/prompt version | `overstates`, `status_mismatch`, `rationale`. Cached; earlier versions kept |
+| `finding_reviews` | Append-only human review history | Decision, previous status, reviewer, note, content hash reviewed, source file |
+| `finding_links` | Derived relations between two findings of one org: `equivalent`, `possible_duplicate`, `metric_conflict` | Recomputed by `consolidate-findings`. `detail` holds similarity, or both figures with sources, periods and possible explanations. Findings are never merged or rewritten |
+
+Review notes start with standard qualification tags. Phase 5 must honor them; they never
+change a finding's content:
+
+| Tag | Meaning |
+|---|---|
+| `Q-HIST` | Historical agreement or sponsorship; not evidence of current funding |
+| `Q-ADVERTISED` | Advertised price or donation mechanism; not evidence of actual revenue |
+| `Q-SELF-REPORTED` | Self-reported by the organization; not independently verified |
+| `Q-CURRENCY` | Currency not stated; confirm before any cross-country financial comparison |
+| `Q-NO-OUTCOME` | Description only; does not establish effectiveness, sustainability or outcomes |
+| `Q-STATUS-UNKNOWN` | Delivery status unknown; keep as unknown |
+| `Q-COUNT-ONCE #…` | Has duplicate or equivalent variants (listed); count once |
+| `Q-QUALITATIVE` | Qualitative use only; a dropped numeric metric must not be restored without validation |
+| `Q-FUND-SPECIFIC` | Applies only to the specific fund's advertised procedures |
+
+`findings.dup_group` / `dup_kind` (equivalent or ambiguous) organize review and allow an
+assessment to be reused only for equivalent claims citing the identical excerpt
+(`finding_assessments.reused_from_id`). `finding_assessments.area_fits` records the judge's
+view of the capability area. Areas are never changed automatically.
 | `benchmark_scores` | Score per org × capability area × rubric version | Coverage and evidence quality tracked separately from the score |
 | `recommendations` | Recommendation fields + review status | `used_internal_context` audits the external-processing gate |
 | `recommendation_findings` | Links recommendations to supporting findings | A finding can't be deleted while cited |

@@ -5,11 +5,14 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phases 1–3 complete: foundation, ingestion and explainable ranking, plus
-> automated web research with cached snapshots, public-text embeddings and a provisional
-> hybrid ranking. The rule-based ranking is the operational ranking until independent
-> evaluation. Phase 4 (structured extraction + evidence verification) is next; no findings
-> exist yet. Research results are private and never committed. See
+> **Status:** Phases 1–4 complete:
+> - ingestion and explainable ranking;
+> - automated web research and a provisional hybrid ranking (the rule-based ranking stays
+>   operational);
+> - structured extraction with deterministic and AI evidence checks, and human review.
+>
+> Only human-approved findings can feed Phase 5 (benchmarking and recommendations), which
+> has not started. Research data is private and never committed. See
 > [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
@@ -68,6 +71,30 @@ credits and OpenAI cost per cap, with the safety margin, and records the plan. A
 is refused if the plan does not fit the caps, if the DMVMA profile is not approved, or if a
 key is missing. Presets live in `config/research.toml`.
 
+### Findings pipeline commands (Phase 4)
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.cli extract              # dry run: plan + worst-case cost
+../.venv/Scripts/python -m dmvma_intel.cli extract --live       # approved runs only
+../.venv/Scripts/python -m dmvma_intel.cli assess [--live]      # AI evidence assessment
+../.venv/Scripts/python -m dmvma_intel.cli review-export        # private CSV for reviewers
+../.venv/Scripts/python -m dmvma_intel.cli review-import FILE   # apply decisions (all-or-nothing)
+../.venv/Scripts/python -m dmvma_intel.cli findings-summary
+```
+
+Each stored public page is turned into findings in three stages:
+
+1. **Extraction.** A strict-schema model call returns a capability area, a claim, a
+   verbatim excerpt, a delivery status (implemented, historical, planned,
+   under_development or unknown), and any metrics or dates.
+2. **Stage A (deterministic).** The excerpt must be found in the stored text. Numbers in
+   the claim, and any stored metrics or dates, must appear in the excerpt. Injection-like
+   text is flagged.
+3. **Stage B (AI judge).** A different model rates the support. Results are labelled
+   "AI-checked", never "verified".
+
+Only human-approved findings, reviewed through the CSV round-trip, can feed benchmarking.
+
 ### How research works
 
 1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
@@ -116,5 +143,6 @@ backend/alembic/       database migrations
 backend/tests/         synthetic-fixture tests
 config/settings.toml   budget caps, models, pricing (no secrets)
 config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
+config/extraction.toml Phase 4 prompts/schema versions, Stage A rules, judge batching, run caps
 docs/                  architecture, roadmap, data dictionary
 ```

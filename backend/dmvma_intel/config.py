@@ -76,7 +76,8 @@ class ModelsConfig(BaseModel):
 
 class TokenPrice(BaseModel):
     input: float = Field(ge=0)   # USD per 1M input tokens
-    output: float = Field(ge=0)  # USD per 1M output tokens
+    output: float = Field(ge=0)  # USD per 1M output tokens (reasoning tokens included)
+    cached_input: float | None = Field(default=None, ge=0)  # None = billed as input
 
 
 class FirecrawlCredits(BaseModel):
@@ -190,6 +191,61 @@ class ResearchConfig(BaseModel):
     embedding: EmbeddingConfig
     hybrid: HybridConfig
     runs: dict[str, RunPreset]
+
+
+# --- Phase 4 extraction configuration (config/extraction.toml) ------------------------------
+
+EXTRACTION_CONFIG_PATH = REPO_ROOT / "config" / "extraction.toml"
+ReasoningEffort = Literal["none", "low", "medium", "high", "xhigh", "max"]
+
+
+class ExtractionStepConfig(BaseModel):
+    prompt_version: str
+    schema_version: str
+    text_version: str
+    reasoning_effort: ReasoningEffort
+    max_output_tokens: int = Field(gt=0, le=128_000)
+    max_chunk_chars: int = Field(gt=1000)
+    max_findings_per_chunk: int = Field(ge=1, le=50)
+    chars_per_token: float = Field(gt=0)
+    prompt_overhead_tokens: int = Field(ge=0)
+    exclude_page_terms: list[str]
+
+
+class StageAConfig(BaseModel):
+    min_excerpt_chars: int = Field(ge=1)
+    max_excerpt_chars: int = Field(gt=0)
+    max_claim_chars: int = Field(gt=0)
+    fuzzy_min_ratio: float = Field(gt=0, le=1)
+    injection_patterns: list[str]
+
+
+class VerificationConfig(BaseModel):
+    prompt_version: str
+    reasoning_effort: ReasoningEffort
+    max_output_tokens: int = Field(gt=0, le=128_000)
+    batch_size: int = Field(ge=1, le=50)
+    context_chars: int = Field(ge=0)
+    prompt_overhead_tokens: int = Field(ge=0)
+
+
+class LlmRunPreset(BaseModel):
+    description: str
+    max_openai_usd: float = Field(ge=0)
+    max_openai_calls: int = Field(ge=0)
+
+
+class ExtractionConfig(BaseModel):
+    version: str
+    extraction: ExtractionStepConfig
+    stage_a: StageAConfig
+    verification: VerificationConfig
+    runs: dict[str, LlmRunPreset]
+
+
+def load_extraction_config(path: Path = EXTRACTION_CONFIG_PATH) -> ExtractionConfig:
+    with path.open("rb") as fh:
+        return ExtractionConfig.model_validate(tomllib.load(fh))
 
 
 def load_research_config(path: Path = RESEARCH_CONFIG_PATH) -> ResearchConfig:

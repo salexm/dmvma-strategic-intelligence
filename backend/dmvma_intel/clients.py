@@ -16,9 +16,10 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from dmvma_intel.config import Settings
+from dmvma_intel.retry import ProviderError
 
 # --- External-processing gate -------------------------------------------------------
 
@@ -70,8 +71,49 @@ class Embeddings:
 class Parsed[T: BaseModel]:
     output: T
     tokens_in: int
-    tokens_out: int
+    tokens_out: int  # includes reasoning tokens (billed as output)
     model: str
+    cached_tokens: int = 0
+    reasoning_tokens: int = 0
+
+
+class ModelOutputError(ProviderError):
+    """The model answered, but not with usable structured output. Never retried (the same
+    input would fail the same way) — and the tokens WERE billed, so usage travels with it.
+
+    kind: refusal | truncated | filtered | invalid
+    """
+
+    def __init__(self, kind: str, message: str, *, tokens_in: int = 0, tokens_out: int = 0,
+                 cached_tokens: int = 0) -> None:
+        super().__init__(message, code=kind, retryable=False)
+        self.kind = kind
+        self.tokens_in, self.tokens_out, self.cached_tokens = tokens_in, tokens_out, cached_tokens
+
+
+_UNSUPPORTED_SCHEMA_KEYS = frozenset({"default", "maxLength", "minLength", "title",
+                                      "examples", "format"})
+
+
+def strict_json_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """Pydantic JSON schema -> the OpenAI strict Structured Outputs subset: every object
+    closed (``additionalProperties: false``) with all properties required; optional values
+    are expressed as ``anyOf [..., null]``. Length limits are dropped from the wire schema
+    and enforced by Pydantic after parsing instead."""
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            out = {k: walk(v) for k, v in node.items() if k not in _UNSUPPORTED_SCHEMA_KEYS}
+            if out.get("type") == "object" or "properties" in out:
+                out["type"] = "object"
+                out["additionalProperties"] = False
+                out["required"] = list(out.get("properties", {}))
+            return out
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+
+    return walk(model.model_json_schema())
 
 
 # --- Interfaces -----------------------------------------------------------------------
@@ -87,7 +129,8 @@ class OpenAIAPI(Protocol):
     def embed(self, texts: list[str], model: str) -> Embeddings: ...
 
     def parse[T: BaseModel](
-        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int
+        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int,
+        reasoning_effort: str | None = None,
     ) -> Parsed[T]: ...
 
 
@@ -143,7 +186,11 @@ class FakeFirecrawl:
 
 
 class FakeOpenAI:
-    """Deterministic embeddings (hash-seeded) and canned structured outputs."""
+    """Deterministic embeddings (hash-seeded) and canned structured outputs.
+
+    ``parse_handler(user, schema)`` may return a schema instance, a raw JSON string (which is
+    validated like a real response, so malformed output raises ``ModelOutputError``), or
+    raise (e.g. ``ModelOutputError("refusal", ...)``) to script failures."""
 
     def __init__(
         self,
@@ -154,6 +201,7 @@ class FakeOpenAI:
         self.dims = dims
         self.calls: list[tuple[str, str]] = []
         self.embedded_texts: list[str] = []  # everything that would have left the machine
+        self.prompts: list[tuple[str, str]] = []  # (system, user) of every parse request
 
     def embed(self, texts: list[str], model: str) -> Embeddings:
         self.calls.append(("embed", model))
@@ -167,12 +215,21 @@ class FakeOpenAI:
         return Embeddings(vectors=vectors, tokens_in=sum(_approx_tokens(t) for t in texts))
 
     def parse[T: BaseModel](
-        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int
+        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int,
+        reasoning_effort: str | None = None,
     ) -> Parsed[T]:
         self.calls.append(("parse", model))
+        self.prompts.append((system, user))
         if self.parse_handler is None:
             raise RuntimeError("FakeOpenAI.parse called without a parse_handler")
         output = self.parse_handler(user, schema)
+        if isinstance(output, str):  # raw model text: validate like a real response
+            try:
+                output = schema.model_validate_json(output)
+            except ValidationError as exc:
+                raise ModelOutputError("invalid", "output failed schema validation",
+                                       tokens_in=_approx_tokens(system + user),
+                                       tokens_out=_approx_tokens(str(exc))) from exc
         if not isinstance(output, schema):
             raise TypeError(f"parse_handler returned {type(output).__name__}, expected {schema}")
         return Parsed(

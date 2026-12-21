@@ -9,8 +9,22 @@ Error handling: 429 is retryable *only* for rate limiting. Billing/quota 429s
 (``insufficient_quota`` type or a spend/credit code) are fatal — retrying cannot fix them.
 Error responses are not billed; client timeouts keep the conservative estimate.
 
+``parse`` (Phase 4) uses the Responses API with strict Structured Outputs
+(``text.format = {type: json_schema, strict: true}``), verified 2026-12-20:
+- refusal  -> an output content part ``{"type": "refusal"}``;
+- truncation -> ``status: "incomplete"`` + ``incomplete_details.reason: "max_output_tokens"``;
+- usage: ``input_tokens`` (+ ``input_tokens_details.cached_tokens``), ``output_tokens``
+  (+ ``output_tokens_details.reasoning_tokens``, billed as output).
+Requests set ``store: false`` and expose no tools. ``store: false`` is an API storage
+setting (the response is not stored for later retrieval); it is NOT a guarantee of zero
+provider retention — OpenAI's data-retention policies (e.g. abuse monitoring) still apply,
+which is why only public website text is ever sent.
+
+Refusals, truncation, content filtering and invalid JSON raise ``ModelOutputError`` (not
+retried; usage attached so the cost is still accounted).
+
 This client never decides *what* may be sent: callers must pass the external-processing
-gate (``clients.ensure_external_allowed``) first. ``parse`` arrives in Phase 4.
+gate (``clients.ensure_external_allowed``) first.
 """
 
 from __future__ import annotations
@@ -19,10 +33,10 @@ import threading
 from typing import Any
 
 import httpx
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from dmvma_intel.budget import OPENAI_CALLS
-from dmvma_intel.clients import Embeddings, Parsed
+from dmvma_intel.clients import Embeddings, ModelOutputError, Parsed, strict_json_schema
 from dmvma_intel.retry import ProviderError, parse_retry_after
 from dmvma_intel.tls import ssl_context
 
@@ -85,9 +99,61 @@ class OpenAIClient:
         return Embeddings(vectors=vectors, tokens_in=int(usage.get("prompt_tokens") or 0))
 
     def parse[T: BaseModel](
-        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int
+        self, *, model: str, system: str, user: str, schema: type[T], max_output_tokens: int,
+        reasoning_effort: str | None = None,
     ) -> Parsed[T]:
-        raise NotImplementedError("Structured extraction is implemented in Phase 4")
+        body: dict[str, Any] = {
+            "model": model,
+            "instructions": system,
+            "input": user,
+            "max_output_tokens": max_output_tokens,
+            "store": False,
+            "text": {"format": {"type": "json_schema", "name": schema.__name__[:64],
+                                "schema": strict_json_schema(schema), "strict": True}},
+        }
+        if reasoning_effort:
+            body["reasoning"] = {"effort": reasoning_effort}
+        with self._slots:
+            try:
+                response = self._http.post("/responses", json=body)
+            except httpx.TimeoutException as exc:
+                raise ProviderError("timeout calling OpenAI responses", code="timeout",
+                                    retryable=True) from exc
+            except httpx.TransportError as exc:
+                raise ProviderError("network error calling OpenAI responses",
+                                    code="network", retryable=True) from exc
+        payload = _parse(response)
+        return _structured(payload, schema, model)
+
+
+def _structured[T: BaseModel](payload: dict[str, Any], schema: type[T], model: str) -> Parsed[T]:
+    usage = payload.get("usage") or {}
+    tin = int(usage.get("input_tokens") or 0)
+    tout = int(usage.get("output_tokens") or 0)
+    cached = int((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0)
+    reasoning = int((usage.get("output_tokens_details") or {}).get("reasoning_tokens") or 0)
+    billed = {"tokens_in": tin, "tokens_out": tout, "cached_tokens": cached}
+    if payload.get("status") == "incomplete":
+        reason = (payload.get("incomplete_details") or {}).get("reason")
+        kind = "filtered" if reason == "content_filter" else "truncated"
+        raise ModelOutputError(kind, f"response incomplete ({reason})", **billed)
+    texts: list[str] = []
+    for item in payload.get("output") or []:
+        if not isinstance(item, dict) or item.get("type") != "message":
+            continue  # reasoning items etc.
+        for part in item.get("content") or []:
+            if part.get("type") == "refusal":
+                raise ModelOutputError("refusal", "model refused", **billed)
+            if part.get("type") == "output_text" and isinstance(part.get("text"), str):
+                texts.append(part["text"])
+    if not texts:
+        raise ModelOutputError("invalid", "no output text", **billed)
+    try:
+        output = schema.model_validate_json("".join(texts))
+    except ValidationError as exc:
+        raise ModelOutputError("invalid", "output failed schema validation", **billed) from exc
+    return Parsed(output=output, tokens_in=tin, tokens_out=tout, model=model,
+                  cached_tokens=cached, reasoning_tokens=reasoning)
 
 
 def _parse(response: httpx.Response) -> dict[str, Any]:
@@ -104,7 +170,7 @@ def _parse(response: httpx.Response) -> dict[str, Any]:
     etype = error.get("type") if isinstance(error.get("type"), str) else None
     quota = bool({code, etype} & QUOTA_CODES)
     raise ProviderError(
-        f"OpenAI embeddings failed with HTTP {status}",
+        f"OpenAI request failed with HTTP {status}",
         status=status,
         code=code or etype,
         retryable=status in RETRYABLE_STATUSES and not quota,

@@ -1,5 +1,6 @@
-"""SQLAlchemy ORM models — the MVP schema (14 tables; Phase 3 added site_maps,
-chunk_embeddings and ranking_results).
+"""SQLAlchemy ORM models — the MVP schema (18 tables; Phase 3 added site_maps,
+chunk_embeddings and ranking_results; Phase 4 added extractions, finding_evidence,
+finding_assessments and finding_reviews).
 
 Design notes:
 - Status vocabularies that are stable (verification, review, tiers, actions) are
@@ -61,7 +62,10 @@ CAPABILITY_AREAS = (
     "partnerships",
     "volunteer_sustainability",
 )
-IMPL_STATUSES = ("implemented", "historical", "under_development", "planned", "unverified")
+# "unknown" (Phase 4): the source does not say whether the activity is delivered. It is
+# never silently turned into "implemented".
+IMPL_STATUSES = ("implemented", "historical", "under_development", "planned", "unverified",
+                 "unknown")
 AUTO_STATUSES = ("supported", "partial", "unsupported", "contradicted", "needs_review")
 REVIEW_STATUSES = ("pending", "approved", "rejected")
 RUN_KINDS = (
@@ -90,6 +94,18 @@ LEVELS = ("low", "medium", "high")
 EVIDENCE_STRENGTHS = ("strong", "moderate", "limited")
 EVIDENCE_QUALITIES = ("none", "low", "medium", "high")
 ROLES = ("admin", "viewer")
+# --- Phase 4: extraction + evidence verification -------------------------------------------
+# How a finding's excerpt was located in the stored source text (Stage A, deterministic).
+MATCH_METHODS = ("exact", "normalized", "fuzzy", "not_found")
+# current = backed by the latest snapshot of a non-excluded page; stale = source changed.
+EVIDENCE_STATES = ("current", "stale")
+EXTRACTION_STATUSES = ("succeeded", "refused", "truncated", "invalid", "filtered")
+# Stage B (AI evidence assessment). "uncertain" maps to auto_status needs_review.
+VERDICTS = ("supported", "partial", "unsupported", "uncertain")
+REVIEW_DECISIONS = ("approved", "rejected")
+# Derived relations between findings (recomputed deterministically; findings never merged).
+LINK_KINDS = ("equivalent", "possible_duplicate", "metric_conflict")
+DUP_KINDS = ("equivalent", "ambiguous")
 # Whether the organization still operates (human-verified where possible; NOT inferred from
 # a failed scrape). "historical" = dissolved/merged; kept for provenance, not a live peer.
 OPERATING_STATUSES = ("active", "historical", "unverified", "unknown")
@@ -409,16 +425,187 @@ class Finding(Timestamps, Base):
     prompt_version: Mapped[str] = mapped_column(String(40))
     claim_hash: Mapped[str] = mapped_column(String(64))
 
+    # Phase 4. The columns above hold the PRIMARY evidence; finding_evidence keeps every
+    # independent source (deduplicated claims keep all their supporting excerpts).
+    capability_area: Mapped[str] = mapped_column(String(40))
+    schema_version: Mapped[str | None] = mapped_column(String(40))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    metrics: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    date_mentions: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    flags: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    match_method: Mapped[str | None] = mapped_column(String(20))
+    # Stage A passed: excerpt found verbatim (exact/normalized) and no blocking flag (e.g. a
+    # number in the claim that the excerpt does not contain). Required for "supported".
+    stage_a_passed: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    evidence_state: Mapped[str] = mapped_column(String(10), server_default="current")
+    judge_prompt_version: Mapped[str | None] = mapped_column(String(40))
+    assessed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Near-duplicate group (id of the group's lowest finding id) and its kind. Grouping is
+    # for review and assessment reuse only: every finding keeps its own wording/evidence.
+    dup_group: Mapped[int | None] = mapped_column(BigInteger)
+    dup_kind: Mapped[str | None] = mapped_column(String(20))
+
     __table_args__ = (
         UniqueConstraint("org_id", "claim_hash"),
         check_in("impl_status", IMPL_STATUSES),
         check_in("auto_status", AUTO_STATUSES),
         check_in("review_status", REVIEW_STATUSES),
+        check_in("capability_area", CAPABILITY_AREAS),
+        check_in("match_method", MATCH_METHODS),
+        check_in("evidence_state", EVIDENCE_STATES),
+        check_in("dup_kind", DUP_KINDS),
+        # Defense in depth: the AI judge can never make a finding "supported" whose excerpt
+        # failed deterministic validation.
+        CheckConstraint("auto_status <> 'supported' OR stage_a_passed",
+                        name="supported_requires_stage_a"),
         CheckConstraint("char_end IS NULL OR char_end >= char_start", name="char_range"),
         CheckConstraint("match_score BETWEEN 0 AND 1", name="match_score_range"),
         Index("ix_findings_org_category", "org_id", "category"),
         Index("ix_findings_auto_status", "auto_status"),
         Index("ix_findings_review_status", "review_status"),
+    )
+
+
+class Extraction(Base):
+    """One structured-extraction call per (snapshot chunk, model, prompt, schema, text
+    version): the cache key. A succeeded row is reused instead of paying again."""
+
+    __tablename__ = "extractions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("content_snapshots.id", ondelete="RESTRICT"))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("research_runs.id", ondelete="SET NULL"))
+    chunk_index: Mapped[int] = mapped_column(SmallInteger)
+    chunk_count: Mapped[int] = mapped_column(SmallInteger)
+    text_hash: Mapped[str] = mapped_column(String(64))  # hash of the exact text sent
+    text_version: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(80))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    schema_version: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20))
+    error: Mapped[str | None] = mapped_column(String(200))
+    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # validated model output
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
+    est_cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("snapshot_id", "chunk_index", "text_hash", "model", "prompt_version",
+                         "schema_version"),
+        check_in("status", EXTRACTION_STATUSES),
+    )
+
+
+class FindingEvidence(Base):
+    """Every excerpt supporting a finding, with its exact location in the stored source."""
+
+    __tablename__ = "finding_evidence"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("content_snapshots.id", ondelete="RESTRICT"))
+    extraction_id: Mapped[int | None] = mapped_column(
+        ForeignKey("extractions.id", ondelete="SET NULL"))
+    excerpt: Mapped[str] = mapped_column(Text)  # as returned by the model
+    excerpt_hash: Mapped[str] = mapped_column(String(64))
+    source_span: Mapped[str | None] = mapped_column(Text)  # the actual source text matched
+    char_start: Mapped[int | None] = mapped_column(Integer)
+    char_end: Mapped[int | None] = mapped_column(Integer)
+    match_method: Mapped[str] = mapped_column(String(20))
+    match_score: Mapped[float | None] = mapped_column(Float)
+    # Stage A for THIS excerpt: verbatim match and no blocking flag. Only passing evidence is
+    # sent to the AI judge.
+    stage_a_passed: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    flags: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    text_version: Mapped[str] = mapped_column(String(40))
+    source_url: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("finding_id", "snapshot_id", "excerpt_hash"),
+        check_in("match_method", MATCH_METHODS),
+        CheckConstraint("char_end IS NULL OR char_end >= char_start", name="char_range"),
+        CheckConstraint("match_score BETWEEN 0 AND 1", name="match_score_range"),
+    )
+
+
+class FindingAssessment(Base):
+    """Stage B: AI evidence assessment of one evidence row (cached per model + prompt)."""
+
+    __tablename__ = "finding_assessments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
+    evidence_id: Mapped[int] = mapped_column(
+        ForeignKey("finding_evidence.id", ondelete="CASCADE"))
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("research_runs.id", ondelete="SET NULL"))
+    model: Mapped[str] = mapped_column(String(80))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    verdict: Mapped[str] = mapped_column(String(20))
+    overstates: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    status_mismatch: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Judge's view of whether the claim belongs in its capability area (None = not asked).
+    area_fits: Mapped[bool | None] = mapped_column(Boolean)
+    rationale: Mapped[str] = mapped_column(Text)
+    # Set when this verdict was copied from an equivalent finding's identical evidence.
+    reused_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("finding_assessments.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("evidence_id", "model", "prompt_version"),
+        check_in("verdict", VERDICTS),
+    )
+
+
+class FindingLink(Base):
+    """Derived, reviewable relation between two findings of one organization: equivalent
+    claim, possible duplicate, or potentially conflicting metric. ``detail`` keeps the
+    reasons (e.g. different reporting periods). Recomputed by ``consolidation``."""
+
+    __tablename__ = "finding_links"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
+    other_id: Mapped[int] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(30))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("finding_id", "other_id", "kind"),
+        check_in("kind", LINK_KINDS),
+        CheckConstraint("finding_id < other_id", name="ordered_pair"),
+    )
+
+
+class FindingReview(Base):
+    """Append-only human review history (CSV round-trip). findings.review_status mirrors
+    the latest decision."""
+
+    __tablename__ = "finding_reviews"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    finding_id: Mapped[int] = mapped_column(ForeignKey("findings.id", ondelete="CASCADE"))
+    decision: Mapped[str] = mapped_column(String(20))
+    previous_status: Mapped[str] = mapped_column(String(20))
+    reviewer: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(64))  # what exactly was reviewed
+    source_file: Mapped[str | None] = mapped_column(String(300))
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        check_in("decision", REVIEW_DECISIONS),
+        Index("ix_finding_reviews_finding_id", "finding_id"),
     )
 
 

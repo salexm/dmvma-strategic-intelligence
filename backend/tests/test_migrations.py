@@ -156,8 +156,9 @@ def test_finding_requires_a_collected_snapshot(migrated) -> None:
     with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
         conn.execute(text(
             "INSERT INTO findings (org_id, snapshot_id, category, claim, impl_status, excerpt, "
-            "extraction_model, prompt_version, claim_hash) VALUES "
-            "(:o, 999999, 'events', 'Runs events', 'implemented', 'x', 'm', 'v1', 'h')"
+            "extraction_model, prompt_version, claim_hash, capability_area) VALUES "
+            "(:o, 999999, 'events', 'Runs events', 'implemented', 'x', 'm', 'v1', 'h', "
+            "'local_promotion_events')"
         ), {"o": org_id})
     assert _sqlstate(err.value) == FK_VIOLATION
 

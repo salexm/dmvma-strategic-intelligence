@@ -11,8 +11,15 @@
     python -m dmvma_intel.cli run-summary 7    # usage, failures and cache-hit rate of a run
 
 All outputs containing organizational data are written under the gitignored ``private/``.
-Only ``research --live`` calls external APIs; every other command (and the default dry run
-of ``research``) is offline.
+    python -m dmvma_intel.cli extract            # Phase 4 DRY RUN: plan + worst-case cost
+    python -m dmvma_intel.cli extract --live     # billable; needs owner approval
+    python -m dmvma_intel.cli assess [--live]    # Stage B AI evidence assessment
+    python -m dmvma_intel.cli review-export      # private review CSV
+    python -m dmvma_intel.cli review-import FILE # apply human decisions (all-or-nothing)
+    python -m dmvma_intel.cli findings-summary
+
+Only ``research --live``, ``extract --live`` and ``assess --live`` call external APIs; every
+other command (and every default dry run) is offline.
 """
 
 from __future__ import annotations
@@ -549,6 +556,189 @@ def cmd_apply_corrections(args: argparse.Namespace) -> None:
     print(f"Re-assessed stored pages with current detection rules: {reassessed} changed")
 
 
+# --- Phase 4: extraction, assessment, review -----------------------------------------------------
+
+
+def _pilot_org_ids(engine: Engine, names: list[str] | None) -> list[int]:
+    wanted = names or list(load_profile().provisional_pilot_candidates)
+    keys = [normalize_name(n) for n in wanted]
+    with session_scope(engine) as session:
+        found = dict(session.execute(select(Organization.normalized_name, Organization.id)
+                                     .where(Organization.normalized_name.in_(keys))).all())
+    missing = [n for n, k in zip(wanted, keys, strict=True) if k not in found]
+    if missing:
+        raise SystemExit(f"Organizations not found: {missing}")
+    return [found[k] for k in keys]
+
+
+def _llm_caps(preset_name: str, args: argparse.Namespace) -> Meters:
+    from dmvma_intel.config import load_extraction_config
+
+    app, preset = get_app_config(), load_extraction_config().runs[preset_name]
+    caps = {FIRECRAWL_CREDITS: 0.0,
+            OPENAI_USD: preset.max_openai_usd if args.max_usd is None else args.max_usd,
+            OPENAI_CALLS: float(preset.max_openai_calls)}
+    if caps[OPENAI_USD] > app.budget.max_openai_usd_per_run or (
+            caps[OPENAI_CALLS] > app.budget.max_openai_calls_per_run):
+        raise SystemExit("caps exceed the settings.toml per-run ceilings")
+    return caps
+
+
+def _llm_command(args: argparse.Namespace, kind: str, preset_name: str) -> None:
+    """Shared dry-run / live flow for `extract` (kind=extraction) and `assess`."""
+    from dmvma_intel.config import load_extraction_config
+    from dmvma_intel.extraction import Extractor, eligible_sources, forbidden_snippets
+    from dmvma_intel.verification import Assessor
+
+    settings, app, xcfg = get_settings(), get_app_config(), load_extraction_config()
+    engine = make_engine()
+    profile = load_profile()
+    forbidden = forbidden_snippets(profile)
+    caps = _llm_caps(preset_name, args)
+    policy = RetryPolicy(max_retries=app.budget.max_retries,
+                         backoff_base_seconds=app.http.backoff_base_seconds)
+    resumed = load_run(engine, args.resume) if getattr(args, "resume", None) else None
+    if resumed is not None and not args.live:
+        raise SystemExit("--resume continues a live run; add --live")
+    org_ids = (resumed.config["org_ids"] if resumed else
+               _pilot_org_ids(engine, getattr(args, "org", None)))
+
+    def build(guard: BudgetGuard, client: object, run_id: int | None) -> object:
+        if kind == "extraction":
+            skipped: list[str] = []
+            with session_scope(engine) as session:
+                sources = eligible_sources(session, org_ids,
+                                           xcfg.extraction.exclude_page_terms, skipped)
+            if skipped:
+                print(f"  skipped {len(skipped)} staff/biography page(s) (personal-data "
+                      f"minimisation): {skipped}")
+            worker = Extractor(engine, client, guard, policy, settings, app, xcfg,
+                               run_id=run_id, forbidden=forbidden,
+                               retry_failed=getattr(args, "retry_failed", False),
+                               max_workers=app.http.max_concurrency)
+            return lambda: worker.run(sources)
+        worker = Assessor(engine, client, guard, policy, settings, app, xcfg, run_id=run_id,
+                          forbidden=forbidden)
+        return worker.run
+
+    # 1) Plan with the same code path (no network, no writes).
+    plan_guard = BudgetGuard(caps={m: UNLIMITED for m in caps}, dry_run=True)
+    plan = build(plan_guard, None, None)()  # type: ignore[operator]
+    planned = {m: plan_guard.spent(m) for m in caps}
+    problems = plan_shortfalls(planned, caps, app.budget.safety_margin)
+    model = app.models.extraction if kind == "extraction" else app.models.judge
+    print(f"{kind}: model {model}; {json.dumps(plan.as_dict(), default=str)}")
+    print(f"  planned worst case: ${planned[OPENAI_USD]:.4f} "
+          f"(with {app.budget.safety_margin:.0%} margin "
+          f"${planned[OPENAI_USD] * (1 + app.budget.safety_margin):.4f}), "
+          f"{planned[OPENAI_CALLS]:.0f} calls; cap ${caps[OPENAI_USD]:.2f}, "
+          f"{caps[OPENAI_CALLS]:.0f} calls")
+    print("  FITS within caps (incl. margin)" if not problems else
+          "  DOES NOT FIT: " + "; ".join(problems))
+    config = {"preset": preset_name, "org_ids": org_ids, "model": model,
+              "phase4_config": xcfg.version,
+              "prompt_version": (xcfg.extraction.prompt_version if kind == "extraction"
+                                 else xcfg.verification.prompt_version)}
+    if not args.live:
+        run_id = start_run(engine, kind=kind, dry_run=True, config=config, caps=caps)
+        recorder = UsageRecorder(engine, run_id)
+        for event in plan_guard.events:
+            recorder(event)
+        counts = {"plan": planned, "fits": not problems, "problems": problems,
+                  "report": plan.as_dict()}
+        finish_run(engine, run_id, "succeeded", counts)
+        path = _write_report(f"{kind}_run_{run_id}_dry.json", counts)
+        print(f"DRY RUN only - no external request was made. Plan saved as run {run_id}: {path}")
+        return
+
+    if problems:
+        raise SystemExit("Refusing the live run: the plan does not fit the caps with the margin")
+    if not profile.approved:
+        raise SystemExit("Refusing the live run: the DMVMA profile is not approved")
+    if settings.openai_api_key is None:
+        raise SystemExit("OPENAI_API_KEY is not set")
+    from dmvma_intel.openai_client import OpenAIClient
+
+    run_id = resumed.id if resumed else start_run(engine, kind=kind, dry_run=False,
+                                                  config=config, caps=caps)
+    guard = BudgetGuard(caps=caps, safety_margin=app.budget.safety_margin,
+                        on_usage=UsageRecorder(engine, run_id))
+    if resumed:
+        guard.preload(spent_for_run(engine, run_id))
+    client = OpenAIClient(settings.openai_api_key, timeout_seconds=max(
+        app.http.timeout_seconds, 120), max_concurrency=app.http.max_concurrency)
+    try:
+        report = build(guard, client, run_id)()  # type: ignore[operator]
+    except KeyboardInterrupt:
+        finish_run(engine, run_id, "failed", {"interrupted": True},
+                   f"interrupted; continue with: {kind} --resume {run_id} --live")
+        raise
+    finally:
+        client.close()
+    stop = report.stop_reason
+    status = ("stopped_budget" if stop and stop.startswith("budget") else
+              "failed" if stop else "succeeded")
+    counts = {"report": report.as_dict(),
+              "spent": {m: round(guard.spent(m), 6) for m in (OPENAI_USD, OPENAI_CALLS)}}
+    finish_run(engine, run_id, status, counts, stop)
+    path = _write_report(f"{kind}_run_{run_id}.json", counts)
+    print(json.dumps(counts["spent"]), f"Run {run_id} {status}. Report: {path}")
+
+
+def cmd_extract(args: argparse.Namespace) -> None:
+    _llm_command(args, "extraction", "extract_pilot")
+
+
+def cmd_assess(args: argparse.Namespace) -> None:
+    _llm_command(args, "verification", "assess_pilot")
+
+
+REVIEW_DIR = PRIVATE_DIR / "review"
+
+
+def cmd_consolidate(args: argparse.Namespace) -> None:
+    from dmvma_intel.consolidation import consolidate
+    from dmvma_intel.extraction import refresh_evidence_states
+
+    with session_scope(make_engine()) as session:
+        refresh_evidence_states(session)
+        counts = consolidate(session)
+    print(json.dumps(counts))
+
+
+def cmd_review_export(args: argparse.Namespace) -> None:
+    from dmvma_intel.consolidation import consolidate
+    from dmvma_intel.extraction import refresh_evidence_states
+    from dmvma_intel.review import export_review_csv
+
+    path = args.path or REVIEW_DIR / f"findings_review_{utcnow():%Y%m%dT%H%M%SZ}.csv"
+    with session_scope(make_engine()) as session:
+        refresh_evidence_states(session)
+        consolidate(session)
+        n = export_review_csv(session, path)
+    print(f"Exported {n} findings for human review: {path} (CONFIDENTIAL; never commit)")
+
+
+def cmd_review_import(args: argparse.Namespace) -> None:
+    from dmvma_intel.review import import_review_csv
+
+    with session_scope(make_engine()) as session:
+        report = import_review_csv(session, args.path, utcnow())
+        if not report.ok:
+            session.rollback()
+            print("\n".join(report.errors))
+            raise SystemExit(f"Rejected: {len(report.errors)} invalid row(s); nothing applied")
+    print(f"Applied {report.applied}, unchanged {report.unchanged}, blank {report.blank}")
+
+
+def cmd_findings_summary(args: argparse.Namespace) -> None:
+    from dmvma_intel.extraction import dumps, findings_summary, refresh_evidence_states
+
+    with session_scope(make_engine()) as session:
+        refresh_evidence_states(session)
+        print(dumps(findings_summary(session)))
+
+
 def cmd_run_summary(args: argparse.Namespace) -> None:
     with session_scope(make_engine()) as session:
         run = session.get(ResearchRun, args.run_id)
@@ -598,6 +788,28 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("rank-hybrid", help="Stage-B hybrid ranking from stored embeddings")
     p.add_argument("--top", type=int, default=30)
     p.set_defaults(func=cmd_rank_hybrid)
+    for name, func, helptext in (("extract", cmd_extract, "Phase 4 structured extraction"),
+                                 ("assess", cmd_assess, "Phase 4 AI evidence assessment")):
+        p = sub.add_parser(name, help=f"{helptext} (dry run unless --live)")
+        p.add_argument("--live", action="store_true")
+        p.add_argument("--max-usd", type=float)
+        p.add_argument("--resume", type=int, metavar="RUN_ID")
+        if name == "extract":
+            p.add_argument("--org", action="append", metavar="NAME")
+            p.add_argument("--retry-failed", action="store_true",
+                           help="re-run chunks whose cached result was a refusal/truncation")
+        p.set_defaults(func=func)
+    p = sub.add_parser("consolidate-findings",
+                       help="group near-duplicates and flag conflicting metrics (offline)")
+    p.set_defaults(func=cmd_consolidate)
+    p = sub.add_parser("review-export", help="export findings to a private review CSV")
+    p.add_argument("--path", type=Path)
+    p.set_defaults(func=cmd_review_export)
+    p = sub.add_parser("review-import", help="apply human review decisions from a CSV")
+    p.add_argument("path", type=Path)
+    p.set_defaults(func=cmd_review_import)
+    p = sub.add_parser("findings-summary", help="counts by status and capability area")
+    p.set_defaults(func=cmd_findings_summary)
     p = sub.add_parser("apply-corrections", help="apply owner-verified org corrections")
     p.add_argument("--path", type=Path, default=PRIVATE_DIR / "org_corrections.toml")
     p.set_defaults(func=cmd_apply_corrections)
