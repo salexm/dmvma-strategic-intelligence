@@ -17,6 +17,11 @@ All outputs containing organizational data are written under the gitignored ``pr
     python -m dmvma_intel.cli review-export      # private review CSV
     python -m dmvma_intel.cli review-import FILE # apply human decisions (all-or-nothing)
     python -m dmvma_intel.cli findings-summary
+    python -m dmvma_intel.cli benchmark                 # Phase 5 qualitative benchmark (offline)
+    python -m dmvma_intel.cli recommend                 # benchmark + recommendations (offline)
+    python -m dmvma_intel.cli recommend-review-export   # private review CSV
+    python -m dmvma_intel.cli recommend-review-import FILE
+    python -m dmvma_intel.cli strategy-report [--final] # private Markdown + HTML preview
 
 Only ``research --live``, ``extract --live`` and ``assess --live`` call external APIs; every
 other command (and every default dry run) is offline.
@@ -36,6 +41,7 @@ from typing import Any
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from dmvma_intel.benchmark import Benchmark, MappingError, build_benchmark, save_benchmark
 from dmvma_intel.budget import (
     FIRECRAWL_CREDITS,
     OPENAI_CALLS,
@@ -48,14 +54,18 @@ from dmvma_intel.budget import (
 from dmvma_intel.config import (
     REPO_ROOT,
     AppConfig,
+    BenchmarkConfig,
     RunPreset,
     get_app_config,
     get_settings,
+    load_benchmark_config,
     load_research_config,
 )
 from dmvma_intel.corrections import CorrectionError, apply_corrections, load_corrections
 from dmvma_intel.db import make_engine, session_scope
 from dmvma_intel.evaluation import evaluate, load_labels, stratified_sample, write_label_template
+from dmvma_intel.evidence import EvidenceSet, collect_evidence
+from dmvma_intel.extraction import refresh_evidence_states
 from dmvma_intel.ingest import (
     build_records,
     ensure_reference_org,
@@ -65,7 +75,7 @@ from dmvma_intel.ingest import (
 from dmvma_intel.log import configure_logging
 from dmvma_intel.models import Organization, ResearchRun
 from dmvma_intel.normalize import normalize_name
-from dmvma_intel.profile import PRIVATE_DIR, ProfileMissing, load_profile
+from dmvma_intel.profile import PRIVATE_DIR, DmvmaProfile, ProfileMissing, load_profile
 from dmvma_intel.ranking import (
     CRITERIA,
     Assessment,
@@ -75,6 +85,18 @@ from dmvma_intel.ranking import (
     rank_organizations,
     select_pilot,
 )
+from dmvma_intel.recommendations import (
+    Playbook,
+    PlaybookError,
+    current_recommendations,
+    export_recommendation_reviews,
+    generate,
+    import_recommendation_reviews,
+    load_playbook,
+    publishable_recommendations,
+    refresh_staleness,
+)
+from dmvma_intel.report import build_blocks, render_html, render_markdown
 from dmvma_intel.research import (
     UNLIMITED,
     Freshness,
@@ -739,6 +761,113 @@ def cmd_findings_summary(args: argparse.Namespace) -> None:
         print(dumps(findings_summary(session)))
 
 
+# --- Phase 5: benchmark + recommendations (offline; no external calls) ---------------------------
+
+
+@dataclass
+class Phase5:
+    cfg: BenchmarkConfig
+    playbook: Playbook
+    profile: DmvmaProfile
+    evidence: EvidenceSet
+    bench: Benchmark
+
+
+def _phase5(session: Session) -> Phase5:
+    refresh_evidence_states(session)
+    cfg, playbook, profile = load_benchmark_config(), load_playbook(), load_profile()
+    evidence = collect_evidence(session, cfg)
+    bench = build_benchmark(session, evidence, profile, playbook.profile_mapping, cfg)
+    return Phase5(cfg, playbook, profile, evidence, bench)
+
+
+def _print_evidence(evidence: EvidenceSet) -> None:
+    units = len({i.unit for i in evidence.items})
+    print(f"Evidence: {len(evidence.items)} eligible approved findings = {units} independent "
+          f"facts; excluded {len(evidence.excluded)}")
+    for fid, reason in sorted(evidence.excluded.items()):
+        print(f"  excluded #{fid}: {reason}")
+
+
+def cmd_benchmark(args: argparse.Namespace) -> None:
+    with session_scope(make_engine()) as session:
+        ctx = _phase5(session)
+        counts = save_benchmark(session, ctx.bench, utcnow())
+    _print_evidence(ctx.evidence)
+    print(f"Capability assessments ({ctx.cfg.version}): {json.dumps(counts)}")
+    for area in ctx.bench.areas:
+        print(f"  {'sufficient  ' if area.sufficient else 'insufficient'} {area.label}: "
+              f"{area.reason}")
+
+
+def cmd_recommend(args: argparse.Namespace) -> None:
+    engine = make_engine()
+    run_id = start_run(engine, kind="recommendation", dry_run=False, config={}, caps={})
+    try:
+        with session_scope(engine) as session:
+            ctx = _phase5(session)
+            saved = save_benchmark(session, ctx.bench, utcnow())
+            report = generate(session, ctx.playbook, ctx.profile, ctx.evidence, ctx.bench,
+                              ctx.cfg, utcnow(), run_id)
+            run = session.get(ResearchRun, run_id)
+            run.config = {"method": ctx.cfg.version, "playbook": ctx.playbook.version,
+                          "profile": ctx.profile.version, "external_calls": 0}
+            rows = [(r.priority, r.confidence, r.evidence_state, r.review_status, r.action,
+                     r.title) for r in current_recommendations(session)]
+    except Exception as exc:
+        finish_run(engine, run_id, "failed", {}, type(exc).__name__)
+        if isinstance(exc, (PlaybookError, MappingError)):
+            raise SystemExit(f"Nothing generated: {exc}") from exc
+        raise
+    finish_run(engine, run_id, "partial" if report.blocked else "succeeded",
+               {"benchmark": saved, "recommendations": report.as_dict()})
+    _print_evidence(ctx.evidence)
+    print(json.dumps(report.as_dict(), indent=2))
+    for priority, confidence, state, status, action, title in rows:
+        print(f"  [{priority:<6} | confidence {confidence:<6} | {state} | {status}] "
+              f"{action}: {title}")
+    print(f"Run {run_id}. No external request was made. Nothing is final until a human "
+          "approves it.")
+
+
+def cmd_recommend_review_export(args: argparse.Namespace) -> None:
+    path = args.path or REVIEW_DIR / f"recommendations_review_{utcnow():%Y%m%dT%H%M%SZ}.csv"
+    with session_scope(make_engine()) as session:
+        refresh_staleness(session, _phase5(session).evidence)
+        n = export_recommendation_reviews(session, path)
+    print(f"Exported {n} recommendations for human review: {path} (CONFIDENTIAL; never commit)")
+
+
+def cmd_recommend_review_import(args: argparse.Namespace) -> None:
+    with session_scope(make_engine()) as session:
+        evidence = _phase5(session).evidence
+        report = import_recommendation_reviews(session, args.path, evidence, utcnow())
+        if not report.ok:
+            session.rollback()
+            print("\n".join(report.errors))
+            raise SystemExit(f"Rejected: {len(report.errors)} invalid row(s); nothing applied")
+        ready = len(publishable_recommendations(session, evidence))
+    print(f"Applied {report.applied}, unchanged {report.unchanged}, blank {report.blank}; "
+          f"{ready} recommendation(s) publishable")
+
+
+def cmd_strategy_report(args: argparse.Namespace) -> None:
+    name = "strategy_final" if args.final else "strategy_preview"
+    with session_scope(make_engine()) as session:
+        ctx = _phase5(session)
+        refresh_staleness(session, ctx.evidence)
+        try:
+            blocks = build_blocks(session, ctx.bench, ctx.evidence, ctx.playbook, ctx.cfg,
+                                  utcnow(), final=args.final)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+    folder = REPORTS / "phase5"
+    folder.mkdir(parents=True, exist_ok=True)
+    for suffix, text in (("md", render_markdown(blocks)), ("html", render_html(blocks))):
+        (folder / f"{name}.{suffix}").write_bytes(text.encode("utf-8"))
+        print(f"{folder / name}.{suffix} (CONFIDENTIAL; never commit)")
+
+
 def cmd_run_summary(args: argparse.Namespace) -> None:
     with session_scope(make_engine()) as session:
         run = session.get(ResearchRun, args.run_id)
@@ -810,6 +939,22 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=cmd_review_import)
     p = sub.add_parser("findings-summary", help="counts by status and capability area")
     p.set_defaults(func=cmd_findings_summary)
+    p = sub.add_parser("benchmark", help="Phase 5 qualitative benchmark (offline)")
+    p.set_defaults(func=cmd_benchmark)
+    p = sub.add_parser("recommend", help="benchmark, then generate recommendations (offline)")
+    p.set_defaults(func=cmd_recommend)
+    p = sub.add_parser("recommend-review-export",
+                       help="export recommendations to a private review CSV")
+    p.add_argument("--path", type=Path)
+    p.set_defaults(func=cmd_recommend_review_export)
+    p = sub.add_parser("recommend-review-import",
+                       help="apply human decisions on recommendations from a CSV")
+    p.add_argument("path", type=Path)
+    p.set_defaults(func=cmd_recommend_review_import)
+    p = sub.add_parser("strategy-report", help="write the private leadership report")
+    p.add_argument("--final", action="store_true",
+                   help="only approved recommendations with current evidence")
+    p.set_defaults(func=cmd_strategy_report)
     p = sub.add_parser("apply-corrections", help="apply owner-verified org corrections")
     p.add_argument("--path", type=Path, default=PRIVATE_DIR / "org_corrections.toml")
     p.set_defaults(func=cmd_apply_corrections)

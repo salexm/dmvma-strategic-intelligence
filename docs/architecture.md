@@ -23,9 +23,10 @@ data/*.xlsx ─► ingest (local) ─► organizations
                     ▼
   Human review (CSV round-trip) → findings.review_status ("Human-reviewed")
                     ▼
-  Benchmarking (rubric 0–3 / unknown) vs local DMVMA profile
+  Evidence gate (integrity re-check + enforced Q-tags) → qualitative benchmark
+  (state / breadth / coverage / confidence, or unknown) vs local DMVMA profile
                     ▼
-  Recommendations (grounded draft) → grounding validator → human review → published
+  Private playbook → grounding checks → explained priority → human review → publishable
                     ▼
   PostgreSQL ◄── FastAPI (read-only for viewers; Supabase JWT) ◄── React dashboard
 ```
@@ -51,10 +52,63 @@ data/*.xlsx ─► ingest (local) ─► organizations
   blocks psycopg's bundled libpq DLL.
 - **Protocols + fakes** for Firecrawl and OpenAI. The whole pipeline is testable offline,
   and vendor SDK changes stay inside one module.
-- **Hand-curated DMVMA profile** instead of LLM extraction of the baseline. It is
-  cheaper, more accurate, and approved once.
+- **Curated DMVMA profile file** instead of an LLM extraction step in the pipeline. It was
+  drafted with an AI coding assistant during development and approved by the project owner.
 - **Scales to 30–50 orgs without re-architecture:** organization-level work units,
   idempotent upserts, resumable runs, bounded thread-pool concurrency, per-org page caps.
+
+## Phase 5: benchmarking and recommendations
+
+Deterministic code that makes no LLM or network calls when it runs. The private wording it uses
+was drafted with an external AI assistant (see the first design decision). Service functions take a session and return
+Pydantic models or ORM rows, so the Phase 6 API can use them directly.
+
+| Module | Responsibility |
+|---|---|
+| `evidence.py` | The only door from `approved_findings()` to Phase 5: integrity re-check, tag enforcement, duplicate grouping, amount masking, unrelated-metric removal, reason for every exclusion |
+| `benchmark.py` | Organization × capability area assessments, area sufficiency, practice comparison with the DMVMA profile |
+| `recommendations.py` | Playbook schema, grounding checks, scoring, versioned persistence, staleness, CSV review, `publishable_recommendations()` |
+| `report.py` | Leadership report (Markdown + self-contained HTML) from one list of blocks; roadmap selection |
+| `config/benchmark.toml` | Public, generic methodology: tag rules, practice vocabulary, thresholds, weights, banned phrases |
+
+```
+approved_findings() ─► collect_evidence ─► build_benchmark ◄── DMVMA profile (private, local)
+                             │                   │
+   private playbook ─► validate ─► evidence_problems ─► score ─► versioned recommendation
+                                                          │ pending
+                     publishable_recommendations() ◄── CSV review (append-only history)
+```
+
+### Design decisions
+
+- **No LLM at run time.** Eligibility, comparison and scoring must be reproducible, and the
+  pipeline may not send DMVMA's confidential baseline to a model. Wording is curated in a
+  private playbook, and the code treats that playbook as untrusted input.
+- **Development did use an external model.** Claude Code accessed the private baseline and
+  profile and drafted the playbook wording, so that text left the machine. The playbook must
+  carry an `authorship_note`, which every report prints. Confidential inputs are not to be
+  shared with an assistant again unless the organization authorizes it.
+- **Advice is separate from decisions.** `review_status` means a reviewer accepts the wording and
+  evidence. Implementation decisions belong to leadership and are not stored; reports say so in
+  the summary, on every card and in the plan.
+- **Tags are rules, not prose.** Each `Q-…` tag has a machine effect (weight, delivery reading,
+  amount masking, metric use, scope) and a caveat that is always shown. Notes that cannot be
+  parsed exclude the finding.
+- **Practices are matched on the approved claim only,** not the wider excerpt, because the
+  claim is what the reviewer approved.
+- **Four separate readings instead of a score.** State, breadth, coverage and confidence are
+  never combined, organizations are never ranked, and unknown is stored as unknown.
+- **Corroboration means the same activity.** Two organizations that each support a different
+  half of an idea count as limited evidence. Limited evidence caps priority at medium.
+- **Priority explains itself.** Four rated criteria with reasons, plus a check whether other
+  weights would change the level. It orders a discussion; it is not a probability.
+- **Approval covers exact content.** Same inputs change nothing. Different content becomes a
+  new pending version, and the old one stays with its history. Publication re-checks the
+  approval hash and every citation live, so a stored flag or a direct database edit cannot
+  publish anything.
+- **Internal text stays out of the repository.** Recommendation wording, the DMVMA mapping and
+  reports live in `private/`. Hosting the internal columns needs a data-hosting decision
+  before Phase 9.
 
 ## Phase 4: extraction and evidence verification
 

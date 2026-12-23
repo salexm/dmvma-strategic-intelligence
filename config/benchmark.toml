@@ -1,0 +1,322 @@
+# Phase 5: qualitative benchmarking and recommendation methodology (public, generic).
+# Nothing here names an organization or quotes a finding. The recommendation wording and the
+# DMVMA mapping are confidential and live in private/recommendation_playbook.toml.
+# Changing anything that affects results requires a new `version`: recommendations record it,
+# and a new version makes every recommendation regenerate as pending.
+
+version = "benchmark-v2"
+
+# Areas with a leadership decision to generate recommendations now. Other areas are still
+# benchmarked, but stay "insufficiently researched" and cannot carry a recommendation.
+focus_areas = [
+  "artist_access_development",
+  "funding_resilience",
+  "local_promotion_events",
+  "wellness_accessibility",
+]
+
+# --- Review qualification tags -----------------------------------------------------------------
+# Every tag has explicit machine rules. A tag that is not listed here, a malformed tag, or a
+# free-text note without any tag makes the finding INELIGIBLE (fail closed): code never guesses
+# what a note means.
+#   weight          share of a full evidence unit (the lowest applicable weight wins)
+#   delivery        overrides the delivery reading: "historical" or "unknown"
+#   money           "mask": amounts are hidden in every output (no cross-currency comparison)
+#   metrics         "none": no figure may be used; "self_reported": must carry that label
+#   scope           "specific": may not be generalised to the whole organization
+#   caveat          sentence that must accompany the finding wherever it is shown
+
+[tags.Q-HIST]
+weight = 0.5
+delivery = "historical"
+caveat = "Historical agreement or activity; not evidence that it continues today."
+
+[tags.Q-ADVERTISED]
+weight = 1.0
+caveat = "Advertised offer; not evidence of uptake or money received."
+
+[tags.Q-SELF-REPORTED]
+weight = 0.5
+metrics = "self_reported"
+caveat = "Self-reported by the organization; not independently verified."
+
+[tags.Q-CURRENCY]
+weight = 1.0
+money = "mask"
+caveat = "Currency not stated; amount withheld and not comparable between countries."
+
+[tags.Q-NO-OUTCOME]
+weight = 1.0
+caveat = "Describes an offer only; says nothing about results."
+
+[tags.Q-STATUS-UNKNOWN]
+weight = 0.5
+delivery = "unknown"
+caveat = "The source does not say whether this is currently delivered."
+
+[tags.Q-COUNT-ONCE]
+weight = 1.0
+takes_refs = true
+caveat = "Has near-duplicate records; counted once."
+
+[tags.Q-QUALITATIVE]
+weight = 1.0
+metrics = "none"
+caveat = "Qualitative use only."
+
+[tags.Q-FUND-SPECIFIC]
+weight = 0.5
+scope = "specific"
+caveat = "Applies only to one specific fund's published procedures."
+
+# Findings with these flags are excluded: the evidence itself is in dispute.
+[eligibility]
+excluded_flags = ["metric_conflict", "excerpt_injection_suspected"]
+# The judge disputed the delivery status: keep the finding but read its delivery as unknown.
+unknown_delivery_flags = ["judge_status_mismatch"]
+allowed_auto_statuses = ["supported", "partial"]
+partial_weight = 0.5
+
+# --- Benchmark levels --------------------------------------------------------------------------
+# An evidence unit = one independent fact (duplicates and same-excerpt claims count once).
+[benchmark]
+# Coverage: how much approved evidence there is. Says nothing about how good an org is.
+coverage_moderate_units = 2
+coverage_good_units = 4
+# Confidence: how safely the cell can be read. Every source is the organization's own website,
+# so "high" is unreachable until independent sources exist.
+confidence_medium_units = 2
+confidence_medium_pages = 2
+# An area can support recommendations only with this much evidence across all peers.
+area_min_orgs = 2
+area_min_units = 4
+
+# --- Practices ---------------------------------------------------------------------------------
+# Generic practice vocabulary per capability area. Patterns are matched against the approved
+# CLAIM only (what the human approved), never against the wider excerpt.
+# `theme` marks practices from different areas that describe the same activity, so that two
+# organizations can corroborate each other across areas.
+
+[[practices]]
+key = "mentorship_coaching"
+area = "artist_access_development"
+label = "Mentorship or coaching"
+patterns = ["\\bmentorship\\b", "\\bcoaching\\b", "access to [\\w' ]*mentors"]
+
+[[practices]]
+key = "short_format_training"
+area = "artist_access_development"
+label = "Structured career training"
+patterns = ["\\bbootcamps?\\b", "professional[- ]development", "career development", "\\bworkshops?\\b"]
+
+[[practices]]
+key = "alumni_support"
+area = "artist_access_development"
+label = "Continued support after a program ends"
+patterns = ["ongoing access", "after the program ends", "\\balumni\\b"]
+
+[[practices]]
+key = "delivery_with_partners"
+area = "artist_access_development"
+label = "Programs delivered with host partners"
+patterns = ["delivered [\\w ]*with\\b", "in partnership with", "co-deliver"]
+
+[[practices]]
+key = "direct_artist_funding"
+area = "artist_access_development"
+label = "Direct funding for artists"
+patterns = ["\\bartist grants?\\b", "distributed .*musicians", "\\bfunded over\\b", "\\bmicro-?grants?\\b"]
+
+[[practices]]
+key = "peer_nomination"
+area = "artist_access_development"
+label = "Peer nomination for awards"
+patterns = ["\\bnominated\\b"]
+
+[[practices]]
+key = "artist_pay_reporting"
+area = "artist_access_development"
+label = "Public reporting of payments to artists"
+patterns = ["distributed over", "distributed more than"]
+
+[[practices]]
+key = "performance_fees_paid"
+area = "artist_access_development"
+label = "Performance fees paid to artists"
+theme = "paid_performances"
+patterns = ["performance fees"]
+
+[[practices]]
+key = "paid_membership"
+area = "funding_resilience"
+label = "Paid membership"
+patterns = ["\\bmembership (costs|at)\\b", "\\bannual dues\\b", "\\bmembership fees?\\b"]
+
+[[practices]]
+key = "recurring_payments"
+area = "funding_resilience"
+label = "Monthly or annual recurring payments"
+patterns = ["every month", "every year", "annual dues", "\\bmonthly giving\\b"]
+
+[[practices]]
+key = "earmarked_membership"
+area = "funding_resilience"
+label = "Membership tied to a visible use of funds"
+patterns = ["\\bfund(ing|s)? (unrestricted |annual |artist )+grants?", "helping fund"]
+
+[[practices]]
+key = "planned_and_asset_giving"
+area = "funding_resilience"
+label = "Planned, stock or donor-advised giving"
+patterns = ["planned giving", "stock donations?", "donor-advised"]
+
+[[practices]]
+key = "corporate_sponsorship"
+area = "funding_resilience"
+label = "Corporate sponsorship"
+patterns = ["\\bsponsors?\\b", "\\bsponsorship\\b"]
+
+[[practices]]
+key = "public_operating_support"
+area = "funding_resilience"
+label = "Multi-year public operating support"
+patterns = ["operational funding", "increased funding .* agreement"]
+
+[[practices]]
+key = "paid_performance_matching"
+area = "local_promotion_events"
+label = "Connecting artists to paid performances"
+theme = "paid_performances"
+patterns = ["paid (live )?performance"]
+
+[[practices]]
+key = "partner_created_opportunities"
+area = "local_promotion_events"
+label = "Performance opportunities created with partners"
+patterns = ["partners create .*performance opportunities"]
+
+[[practices]]
+key = "co_presented_local_shows"
+area = "local_promotion_events"
+label = "Neighborhood shows with local co-presenters"
+patterns = ["\\bco-curat", "\\bco-present", "\\bco-host"]
+
+[[practices]]
+key = "annual_convening"
+area = "local_promotion_events"
+label = "Annual convening or conference"
+patterns = ["annual gathering", "annual conference"]
+
+[[practices]]
+key = "year_round_networking"
+area = "local_promotion_events"
+label = "Year-round networking touchpoints"
+patterns = ["\\bmixers\\b", "ongoing engagement"]
+
+[[practices]]
+key = "supporter_performances"
+area = "local_promotion_events"
+label = "Small performances for supporters"
+patterns = ["members attend .*performances"]
+
+[[practices]]
+key = "care_navigation"
+area = "wellness_accessibility"
+label = "Personal help navigating health care"
+patterns = ["healthcare advocacy", "\\bcare navigation\\b"]
+
+[[practices]]
+key = "access_to_care"
+area = "wellness_accessibility"
+label = "Access to care or counseling"
+patterns = ["access to primary care", "mental health counseling"]
+
+[[practices]]
+key = "vetted_referral"
+area = "wellness_accessibility"
+label = "Referral to vetted providers"
+patterns = ["\\bvetted\\b"]
+
+[[practices]]
+key = "referral_follow_up"
+area = "wellness_accessibility"
+label = "Follow-up after support is given"
+patterns = ["\\bfollows? up\\b", "\\bfollow-up\\b"]
+
+[[practices]]
+key = "direct_provider_payment"
+area = "wellness_accessibility"
+label = "Aid paid directly to the provider"
+patterns = ["paid directly to"]
+
+[[practices]]
+key = "group_health_plan"
+area = "wellness_accessibility"
+label = "Health plan access through membership"
+patterns = ["plan for health insurance", "group health plan"]
+
+[[practices]]
+key = "public_artist_directory"
+area = "digital_utility_trust"
+label = "Public artist directory"
+patterns = ["artist directory"]
+
+[[practices]]
+key = "member_features"
+area = "marketing_outreach"
+label = "Member features in newsletter and social media"
+patterns = ["newsletter features", "member spotlights?"]
+
+[[practices]]
+key = "named_partner_network"
+area = "partnerships"
+label = "Publicly named partner network"
+patterns = ["\\bpartners\\b"]
+
+[[practices]]
+key = "flexible_volunteer_roles"
+area = "volunteer_sustainability"
+label = "Remote or low-experience volunteer roles"
+patterns = ["done remotely", "little or no experience"]
+
+[[practices]]
+key = "volunteer_delivered_programs"
+area = "volunteer_sustainability"
+label = "Volunteer-delivered programs"
+patterns = ["relies on volunteers"]
+
+# --- Recommendation scoring --------------------------------------------------------------------
+# Four criteria rated 0-3. The total only ORDERS recommendations; it is a structured judgement,
+# not a probability, forecast or measurement, and is always shown with its reasons.
+[scoring]
+weights = { alignment = 0.35, evidence = 0.25, feasibility = 0.25, resources = 0.15 }
+high_min = 2.2
+medium_min = 1.6
+# Peer evidence thresholds for "moderate" evidence strength. At least `moderate_min_orgs`
+# organizations must describe the SAME activity: two organizations that each support a different
+# half of an idea do not corroborate each other. "strong" needs independent third-party
+# sources, which the current method does not collect, so it is never assigned.
+moderate_min_orgs = 2
+moderate_min_weight = 2.0
+moderate_min_current_units = 1   # at least one fact must describe current delivery
+# Limited evidence can never be a high priority; "monitor" and "avoid" are never "do now".
+limited_evidence_cap = "medium"
+passive_action_cap = "medium"
+# "adopt" (commit without a trial) needs moderate evidence; otherwise the action must be a
+# pilot, partnership or monitoring.
+adopt_min_strength = "moderate"
+
+[roadmap]
+# Volunteer capacity is limited: only this many recommendations start in the first 90 days, taken
+# in priority order, with at most `max_per_area` from one area so one team does not carry it all.
+max_active = 4
+max_per_area = 2
+
+# --- Wording rules for authored recommendation text ----------------------------------------------
+[wording]
+banned_phrases = [
+  "guarantee", "guaranteed", "proven", "will increase", "will generate", "will raise",
+  "return on investment", "roi", "outperform", "outperforms", "best-in-class",
+  "market leader", "industry-leading", "more effective than", "successful model",
+  "verified by", "demonstrates that", "ensures that",
+]

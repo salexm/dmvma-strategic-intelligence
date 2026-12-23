@@ -19,6 +19,10 @@ Benchmarking is qualitative → never claim peers quantitatively outperform DMVM
   pages) may go to external services. Internal text (inventory notes, baseline) requires
   `ALLOW_INTERNAL_TEXT_TO_OPENAI=true`, set only with written DMVMA authorization.
   Redaction is not authorization. Enforce via `clients.ensure_external_allowed`.
+- **Confidential files and this assistant:** do not open or print `data/`, the baseline,
+  `private/dmvma_profile.toml` or other confidential text in a session unless DMVMA has
+  authorized it or the owner asks for that specific access. Local scripts may read them if they
+  print only counts or pass/fail.
 - **Verification ≠ review:** `findings.auto_status` (deterministic match + LLM judge) is
   labelled "AI-checked", never "verified". `review_status` is human review.
 - **Publishing gate:** a recommendation is shown to viewers only if it is approved AND
@@ -51,10 +55,22 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
 ## Current status (resume here)
 - **Phases 1–3 are done, approved and pushed.** **Phase 4 (extraction + verification) is
   done: C1 extraction ($0.230) + C2 assessment ($0.464) ran 2026-12-20; the owner
-  approved 35 findings (230 pending).** Never approve or edit findings on the owner's
-  behalf. Phase 5 has NOT started and needs explicit approval. It may use only
-  `review.approved_findings()` and must honor the review qualification tags (`Q-…`, see the
-  data dictionary). Read `docs/roadmap.md` and `private/HANDOVER.md`.
+  approved 35 findings (230 pending).** Never approve or edit findings or recommendations on
+  the owner's behalf. Read `docs/roadmap.md` and `private/HANDOVER.md`.
+- **Phase 5 code is done (2026-12-23). The 9 recommendations are still drafts: code approval is
+  not recommendation approval.** Phase 6 has NOT started and needs explicit approval.
+  - The Phase 5 code makes no LLM calls, but Claude Code accessed the private baseline and
+    profile and drafted the playbook wording. Never describe development as entirely local or
+    free of external model exposure.
+  - Approval means "accepted as advice". Implementation decisions belong to leadership, are not
+    stored, and must never be implied.
+  - Phase 5 code reads findings only through `evidence.collect_evidence` (which wraps
+    `approved_findings()` and enforces the `Q-…` tags, failing closed).
+  - Only `publishable_recommendations()` may be shown as final.
+  - Recommendation wording lives in `private/recommendation_playbook.toml`. Code and docs must
+    never contain it, nor any statement about DMVMA's internal situation.
+  - Methodology is `config/benchmark.toml` (`benchmark-v2`). Bump `version` on any change that
+    affects results, and never loosen a rule to improve a specific recommendation's rank.
   Decisions that name specific organizations live only in private files.
 - **Phase 3 live research (2026-12-20):**
   - Run A: run 5, 79 Firecrawl credits, $0.00067 OpenAI.
@@ -90,14 +106,15 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
 - `backend/dmvma_intel/` flat modules: `config`, `log`, `db`, `models`, `clients`, `budget`,
   `normalize`, `ingest`, `profile`, `ranking`, `evaluation`, `cli`; Phase 3: `retry`,
   `firecrawl_client`, `openai_client`, `pages`, `robots`, `research`, `semantic`; Phase 4:
-  `extraction`, `verification`, `review`; later `benchmark`, `recommendations`, `api/` (the
-  only package that imports FastAPI).
+  `extraction`, `verification`, `consolidation`, `review`; Phase 5: `evidence`, `benchmark`,
+  `recommendations`, `report`; later `api/` (the only package that imports FastAPI).
 - `config/settings.toml`: non-secret caps, models, pricing (verify prices before live runs).
   `config/ranking.toml`: weights and generic taxonomy (`rules-v2`, frozen).
   `config/research.toml`: page-selection vocabulary, cache TTLs, embedding/chunking, hybrid
   weight + thresholds (`hybrid-v2-provisional`), live-run presets A/B/C.
   `config/extraction.toml`: Phase 4 prompt/schema/text versions, Stage A rules, injection
   patterns, judge batching, LLM run caps.
+  `config/benchmark.toml`: Phase 5 tag rules, practice vocabulary, thresholds, weights.
 - `private/` (gitignored) holds confidential derived files: DMVMA profile, labels, reports,
   review CSVs, caches, handover. Test fixtures must be invented from scratch.
 
@@ -111,7 +128,7 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   Never raise a cap or preset without the owner's explicit approval.
 - Only `content_snapshots` text (public pages) may be embedded or extracted. It goes through
   `ensure_external_allowed(PUBLIC)` and, for LLM calls, `extraction.assert_public_payload`.
-  The profile and baseline are never model inputs.
+  The profile and baseline are never pipeline model inputs.
 - LLM calls: strict schema, no tools, `store: false` (an API storage setting, NOT a
   zero-retention guarantee), untrusted text inside per-request
   nonce delimiters. IDs come from code, never from model output. Unusable outputs
@@ -139,3 +156,6 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
 - Findings: `... cli extract | assess` (dry run by default; `--live` only after per-run
   approval; `--resume <id> --live`), `review-export`, `review-import FILE`,
   `findings-summary`, `consolidate-findings`. Review CSVs go to `private/review/`.
+- Strategy (offline): `... cli benchmark | recommend | recommend-review-export |
+  recommend-review-import FILE | strategy-report [--final]`. Reports go to
+  `private/reports/phase5/`.

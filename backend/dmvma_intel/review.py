@@ -81,13 +81,13 @@ def content_hash(f: Finding) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _safe(value: object) -> str:
+def csv_safe(value: object) -> str:
     """CSV/spreadsheet formula-injection guard for untrusted text."""
     text = "" if value is None else str(value)
     return "'" + text if text.startswith(_FORMULA_PREFIXES) else text
 
 
-def _unsafe(value: str) -> str:
+def csv_unsafe(value: str) -> str:
     return value[1:] if value.startswith("'") and value[1:2] in _FORMULA_PREFIXES else value
 
 
@@ -116,7 +116,7 @@ def export_review_csv(session: Session, path: Path) -> int:
         writer.writerow(COLUMNS)
         for f, org in rows:
             level, reasons = priority(f)
-            writer.writerow([_safe(v) for v in (
+            writer.writerow([csv_safe(v) for v in (
                 level, "; ".join(reasons), f.id, content_hash(f), org, f.capability_area,
                 f.category, f.claim, f.impl_status, f.excerpt, f.source_url, f.match_method,
                 f.stage_a_passed, f.auto_status, f.judge_rationale, ";".join(f.flags or []),
@@ -174,7 +174,7 @@ def import_review_csv(session: Session, path: Path, now: datetime) -> ImportRepo
         db_values = {"claim": finding.claim, "excerpt": finding.excerpt,
                      "delivery_status": finding.impl_status,
                      "capability_area": finding.capability_area}
-        edited = [c for c in CONTENT_COLUMNS if _unsafe(row[c]) != (db_values[c] or "")]
+        edited = [c for c in CONTENT_COLUMNS if csv_unsafe(row[c]) != (db_values[c] or "")]
         if edited:
             report.errors.append(f"line {n}: finding {fid} content columns edited {edited}; "
                                  "content changes are not accepted through review")

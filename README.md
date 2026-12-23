@@ -5,14 +5,17 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phases 1–4 complete:
+> **Status:** Phases 1–5 built. The Phase 5 recommendations are drafts awaiting human review:
 > - ingestion and explainable ranking;
 > - automated web research and a provisional hybrid ranking (the rule-based ranking stays
 >   operational);
-> - structured extraction with deterministic and AI evidence checks, and human review.
+> - structured extraction with deterministic and AI evidence checks, and human review;
+> - qualitative benchmarking and an explainable recommendation engine, using human-approved
+>   findings only. The code makes no LLM calls; an AI assistant helped draft the private
+>   wording (see [Data handling](#data-handling)). Recommendations stay drafts until a human
+>   approves them.
 >
-> Only human-approved findings can feed Phase 5 (benchmarking and recommendations), which
-> has not started. Research data is private and never committed. See
+> Research data, recommendations and reports are private and never committed. See
 > [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works
@@ -95,6 +98,30 @@ Each stored public page is turned into findings in three stages:
 
 Only human-approved findings, reviewed through the CSV round-trip, can feed benchmarking.
 
+### Benchmark and recommendation commands (Phase 5, offline)
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.cli benchmark                 # what approved evidence shows
+../.venv/Scripts/python -m dmvma_intel.cli recommend                 # benchmark + recommendations
+../.venv/Scripts/python -m dmvma_intel.cli recommend-review-export   # private CSV for the reviewer
+../.venv/Scripts/python -m dmvma_intel.cli recommend-review-import FILE
+../.venv/Scripts/python -m dmvma_intel.cli strategy-report           # private draft (Markdown + HTML)
+../.venv/Scripts/python -m dmvma_intel.cli strategy-report --final   # approved items only
+```
+
+- **Benchmark.** For each organization and area it reports what is described as current, how
+  broad that is, how much evidence exists and how safely it can be read. No approved evidence
+  means "not known", never zero. Organizations are not ranked, and offering a program is never
+  treated as proof that it works.
+- **Recommendations.** Wording comes from a private playbook and is checked before it is stored:
+  every citation must be an eligible approved finding, and amounts, percentages, effectiveness
+  claims and uncited organizations are rejected. Priority is computed from four rated criteria
+  with reasons. It is a structured judgement, not a probability.
+- **Publication.** A recommendation is final only if a human approved exactly that content and
+  all its evidence is still approved, unchanged and current.
+- **Advice, not decisions.** Approval covers the wording and evidence. Whether to implement
+  anything is a separate leadership decision that this system does not record.
+
 ### How research works
 
 1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
@@ -134,6 +161,11 @@ against human labels stays honest.
 - By default only public information (organization names, public URLs, public web pages)
   is sent to external services. Internal text needs explicit authorization
   (`ALLOW_INTERNAL_TEXT_TO_OPENAI`).
+- The rule above covers the application. Development was not free of external model exposure:
+  an AI coding assistant (Claude Code) was used to build it, and private project inputs,
+  including the baseline and profile, were accessed by it. It also drafted the private
+  recommendation wording. No further confidential text should be shared with it unless the
+  organization authorizes that.
 
 ## Repository layout
 
@@ -144,5 +176,6 @@ backend/tests/         synthetic-fixture tests
 config/settings.toml   budget caps, models, pricing (no secrets)
 config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
 config/extraction.toml Phase 4 prompts/schema versions, Stage A rules, judge batching, run caps
+config/benchmark.toml  Phase 5 tag rules, practice vocabulary, thresholds, scoring weights
 docs/                  architecture, roadmap, data dictionary
 ```

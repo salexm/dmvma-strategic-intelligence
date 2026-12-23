@@ -1,6 +1,7 @@
-"""SQLAlchemy ORM models — the MVP schema (18 tables; Phase 3 added site_maps,
-chunk_embeddings and ranking_results; Phase 4 added extractions, finding_evidence,
-finding_assessments and finding_reviews).
+"""SQLAlchemy ORM models — the MVP schema (Phase 3 added site_maps, chunk_embeddings and
+ranking_results; Phase 4 added extractions, finding_evidence, finding_assessments,
+finding_reviews and finding_links; Phase 5 replaced the unused benchmark_scores placeholder
+with capability_assessments and added recommendation_reviews).
 
 Design notes:
 - Status vocabularies that are stable (verification, review, tiers, actions) are
@@ -36,6 +37,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, REAL, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -92,7 +94,13 @@ FETCH_STATUSES = (
 ACTIONS = ("adopt", "pilot", "partner", "monitor", "avoid")
 LEVELS = ("low", "medium", "high")
 EVIDENCE_STRENGTHS = ("strong", "moderate", "limited")
-EVIDENCE_QUALITIES = ("none", "low", "medium", "high")
+# Phase 5. What approved evidence shows about one org in one area. "unknown" = no eligible
+# evidence: never a zero and never read as "does not do this".
+CAPABILITY_STATES = ("observed", "described", "historical", "unknown")
+# Breadth of publicly described practices, NOT quality or effectiveness (NULL = not known).
+MATURITY_LEVELS = ("single_practice", "multiple_practices")
+COVERAGE_LEVELS = ("none", "limited", "moderate", "good")
+INACTIVE_REASONS = ("superseded", "removed_from_playbook")
 ROLES = ("admin", "viewer")
 # --- Phase 4: extraction + evidence verification -------------------------------------------
 # How a finding's excerpt was located in the stored source text (Stage A, deterministic).
@@ -612,76 +620,125 @@ class FindingReview(Base):
 # --- Benchmarking & recommendations ----------------------------------------------------------
 
 
-class BenchmarkScore(Base):
-    __tablename__ = "benchmark_scores"
+class CapabilityAssessment(Base):
+    """What approved evidence shows about one organization in one capability area.
+
+    State, maturity (breadth), coverage and confidence are separate on purpose, and none of
+    them measures effectiveness. Derived data: recomputed by ``benchmark``."""
+
+    __tablename__ = "capability_assessments"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
     capability_area: Mapped[str] = mapped_column(String(40))
-    rubric_version: Mapped[str] = mapped_column(String(40))
-    score: Mapped[int | None] = mapped_column(SmallInteger)  # NULL = unknown, never 0 by default
-    coverage: Mapped[float] = mapped_column(Float, server_default="0")
-    evidence_quality: Mapped[str] = mapped_column(String(10), server_default="none")
-    provisional: Mapped[bool] = mapped_column(Boolean, server_default="true")
-    rationale: Mapped[str | None] = mapped_column(Text)
+    method_version: Mapped[str] = mapped_column(String(40))
+    state: Mapped[str] = mapped_column(String(20))
+    maturity: Mapped[str | None] = mapped_column(String(20))  # NULL = not known, never 0
+    coverage: Mapped[str] = mapped_column(String(10))
+    confidence: Mapped[str | None] = mapped_column(String(10))
+    evidence_units: Mapped[int] = mapped_column(Integer)  # duplicates counted once
+    source_pages: Mapped[int] = mapped_column(Integer)
+    unreviewed_findings: Mapped[int] = mapped_column(Integer)
+    # [{practice, label, delivery, finding_ids}]
+    practices: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    caveats: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
     finding_ids: Mapped[list[int]] = mapped_column(ARRAY(BigInteger), server_default="{}")
-    computed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    rationale: Mapped[str] = mapped_column(Text)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        UniqueConstraint("org_id", "capability_area", "rubric_version"),
+        UniqueConstraint("org_id", "capability_area", "method_version"),
         check_in("capability_area", CAPABILITY_AREAS),
-        check_in("evidence_quality", EVIDENCE_QUALITIES),
-        CheckConstraint("score BETWEEN 0 AND 3", name="score_range"),
-        CheckConstraint("coverage BETWEEN 0 AND 1", name="coverage_range"),
+        check_in("state", CAPABILITY_STATES),
+        check_in("maturity", MATURITY_LEVELS),
+        check_in("coverage", COVERAGE_LEVELS),
+        check_in("confidence", LEVELS),
+        # Unknown stays unknown: no maturity, no confidence, no coverage.
+        CheckConstraint("(state = 'unknown') = (coverage = 'none')", name="unknown_no_coverage"),
+        CheckConstraint("(state = 'unknown') = (confidence IS NULL)",
+                        name="unknown_no_confidence"),
+        CheckConstraint("maturity IS NULL OR state = 'observed'",
+                        name="maturity_needs_observed"),
     )
 
 
-class Recommendation(Timestamps, Base):
+class Recommendation(Base):
+    """One version of one recommendation. A changed input creates a new pending version; the
+    old one is kept (``is_current`` false) with its review history. Text columns marked
+    INTERNAL reflect the confidential baseline and must never be sent to external models."""
+
     __tablename__ = "recommendations"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    version: Mapped[int] = mapped_column(Integer, server_default="1")
+    key: Mapped[str] = mapped_column(String(80))
+    version: Mapped[int] = mapped_column(Integer)
+    is_current: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    inactive_reason: Mapped[str | None] = mapped_column(String(30))
+
     title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[str] = mapped_column(Text)  # INTERNAL
     category: Mapped[str] = mapped_column(String(40))
     action: Mapped[str] = mapped_column(String(10))
-    problem: Mapped[str] = mapped_column(Text)
-    competitor_examples: Mapped[str] = mapped_column(Text)
-    relevance_to_dmvma: Mapped[str] = mapped_column(Text)
-    benefits_estimated: Mapped[str] = mapped_column(Text)
-    effort: Mapped[str] = mapped_column(String(10))
-    impact: Mapped[str] = mapped_column(String(10))
+    relevance_to_dmvma: Mapped[str] = mapped_column(Text)  # INTERNAL
+    # INTERNAL: [{kind, text, status}] resolved from the approved DMVMA profile.
+    dmvma_needs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    dmvma_overlap_note: Mapped[str] = mapped_column(Text)  # INTERNAL "already have this?"
+    benefit_hypotheses: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    timeline: Mapped[str] = mapped_column(Text)
     resources: Mapped[str] = mapped_column(Text)
-    steps: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    risks: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    dependencies: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
     kpis: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
-    risks: Mapped[str] = mapped_column(Text)
+    evidence_limitations: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+
+    effort: Mapped[str] = mapped_column(String(10))
     priority: Mapped[str] = mapped_column(String(10))
+    # Criterion ratings, weights, reasons and caps: a structured judgement, not a probability.
+    priority_detail: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     evidence_strength: Mapped[str] = mapped_column(String(10))
-    dmvma_overlap_note: Mapped[str | None] = mapped_column(Text)  # "already have this?" check
+    confidence: Mapped[str] = mapped_column(String(10))
+    confidence_reason: Mapped[str] = mapped_column(Text)
+
+    evidence_state: Mapped[str] = mapped_column(String(10), server_default="current")
+    stale_reasons: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
 
     review_status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
     reviewed_by: Mapped[str | None] = mapped_column(String(120))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_note: Mapped[str | None] = mapped_column(Text)
 
-    model: Mapped[str] = mapped_column(String(80))
-    prompt_version: Mapped[str] = mapped_column(String(40))
-    # Audit trail for the external-processing gate.
-    used_internal_context: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    generator: Mapped[str] = mapped_column(String(40))  # e.g. curated_playbook (no LLM call)
+    method_version: Mapped[str] = mapped_column(String(40))
+    playbook_version: Mapped[str] = mapped_column(String(40))
+    input_hash: Mapped[str] = mapped_column(String(64))
+    contains_internal_context: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("research_runs.id", ondelete="SET NULL"))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        UniqueConstraint("key", "version"),
+        Index("uq_recommendations_current_key", "key", unique=True,
+              postgresql_where=text("is_current")),
         check_in("category", CAPABILITY_AREAS),
         check_in("action", ACTIONS),
         check_in("effort", LEVELS),
-        check_in("impact", LEVELS),
         check_in("priority", LEVELS),
         check_in("evidence_strength", EVIDENCE_STRENGTHS),
+        check_in("confidence", LEVELS),
+        check_in("evidence_state", EVIDENCE_STATES),
         check_in("review_status", REVIEW_STATUSES),
+        check_in("inactive_reason", INACTIVE_REASONS),
+        CheckConstraint("is_current = (inactive_reason IS NULL)", name="inactive_has_reason"),
+        CheckConstraint("review_status = 'pending' OR (reviewed_by IS NOT NULL AND "
+                        "reviewed_at IS NOT NULL)", name="decision_needs_reviewer"),
     )
 
 
 class RecommendationFinding(Base):
+    """A citation, with a snapshot of exactly what was approved when it was cited."""
+
     __tablename__ = "recommendation_findings"
 
     recommendation_id: Mapped[int] = mapped_column(
@@ -690,6 +747,30 @@ class RecommendationFinding(Base):
     finding_id: Mapped[int] = mapped_column(
         ForeignKey("findings.id", ondelete="RESTRICT"), primary_key=True
     )
+    finding_hash: Mapped[str] = mapped_column(String(64))  # review.content_hash at generation
+    review_id: Mapped[int] = mapped_column(
+        ForeignKey("finding_reviews.id", ondelete="RESTRICT"))
+    tags: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    practices: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+
+
+class RecommendationReview(Base):
+    """Append-only human review history of recommendations."""
+
+    __tablename__ = "recommendation_reviews"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    recommendation_id: Mapped[int] = mapped_column(
+        ForeignKey("recommendations.id", ondelete="RESTRICT"), index=True)
+    decision: Mapped[str] = mapped_column(String(20))
+    previous_status: Mapped[str] = mapped_column(String(20))
+    reviewer: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    source_file: Mapped[str | None] = mapped_column(String(300))
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (check_in("decision", REVIEW_DECISIONS),)
 
 
 # --- Cost accounting & access control ----------------------------------------------------------

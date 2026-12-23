@@ -9,7 +9,7 @@ results report, and a stop for review.
 | 2 | Ingestion + Stage-A ranking | 4.5 h | ✅ Done, approved (2026-12-17) | — |
 | 3 | Research pipeline + Stage-B ranking | 5.5 h | ✅ Done, approved (2026-12-20) | A, correction run, B: executed |
 | 4 | Extraction + verification | 6 h | ✅ Done (2026-12-20): C1 + C2 run ($0.69); 35 findings human-approved | C1 extraction, C2 AI assessment: executed |
-| 5 | Benchmark + recommendations | 5 h | | D: recommendation drafting; internal-context decision |
+| 5 | Benchmark + recommendations | 5 h | ✅ Code done (2026-12-23); 9 draft recommendations still await human approval | D: not needed (no paid API call) |
 | 6 | FastAPI read API | 3.5 h | | — |
 | 7 | Frontend (4 pages) | 8 h | | — |
 | 8 | Security (Supabase Auth, roles, CORS) | 3 h | | — |
@@ -388,36 +388,60 @@ Organization-specific details are kept in `private/HANDOVER.md` and
   prompt forbids details about private individuals, but staff names on team pages can
   still reach the model.
 
-## Phase 5 preparation (design only; not started)
+## Phase 5 results (2026-12-23; details private)
 
-- **Input:** only `approved_findings()`, which means human-approved, Stage-A-passing, with
-  current evidence.
-- **Benchmark:** score each of the 8 capability areas per organization (0–3 or unknown).
-  Record coverage and evidence quality separately, and cite finding IDs.
-- **Gap analysis:** compare against the approved DMVMA profile **locally**. The profile is
-  never sent to a model without written authorization (decision point D).
-- **Recommendations** (adopt / pilot / partner / monitor / avoid), each with:
-  - implementation steps, priority, effort, KPIs;
-  - an explicit "does DMVMA already have this?" check against the profile;
-  - citations of approved findings.
+- **Built (deterministic; no LLM or network calls at run time; $0 API cost):** evidence gate, qualitative
+  benchmark, recommendation engine, review workflow, leadership report. Methodology
+  `benchmark-v2`, migration `da8ac432941f`.
+- **Evidence:** all 35 approved findings pass the gate (34 independent facts). The tags are now
+  enforced by code instead of relying on readers.
+- **Benchmark:** 5 organizations × 8 areas = 40 assessments, of which 21 are "unknown". Four
+  areas have enough evidence for recommendations (artist development, revenue mechanisms, live
+  events, wellness and referrals). Digital, marketing, partnerships and volunteers do not.
+- **Recommendations:** 9 drafts, all pending human review: 2 high and 7 medium priority. Only
+  3 have evidence rated moderate; the rest are limited and say so.
+- **Method changed once during development.** The first rule called evidence moderate when two
+  organizations were cited, even for different practices. That overstated support, so v2
+  requires the same activity. This made results stricter; nothing had been reviewed yet.
+- **Tests:** 392 passed; ruff clean. Removing any of nine key safeguards makes a test fail.
 
-  Publish only if the recommendation is approved AND every cited finding is approved.
-- **Never fabricate:** no numeric performance comparisons where internal metrics are
-  missing; unknown stays unknown.
+- **External model exposure during development.** Claude Code accessed the private baseline and
+  profile and drafted the recommendation wording. The development process was therefore not
+  entirely local. Further sharing of confidential text needs the organization's authorization.
+- **Owner review of the drafts (2026-12-23):** all nine kept as drafts, with wording clarified
+  (two wellness drafts separated, "documented" defined as written notes, benefits kept as
+  hypotheses). Priorities, confidence and evidence are unchanged. Code approval did not approve
+  any recommendation, and reports now separate advice from leadership decisions.
+- **Backup:** the pre-migration database backup was restored into a temporary database, matched
+  the live data, and upgraded cleanly to the current schema.
+
+### Phase 5 limitations
+
+- All peer evidence is self-published, so confidence is never high and nothing shows
+  effectiveness.
+- Breadth is a lower bound: 230 collected findings are unreviewed and unused.
+- Feasibility and effort ratings are the author's judgement. They are shown with reasons and
+  need checking by people who know DMVMA's capacity.
+- Practice matching uses a fixed vocabulary. A newly approved finding in different words can
+  count towards coverage without matching a practice until the vocabulary is extended.
+- A finding whose stored metric is unrelated to its claim can now be used safely (the metric is
+  never shown), but it still needs a human approval first.
 
 ## Resume checklist (start of next session)
 
 1. `docker compose up -d --wait`, then from `backend/`: `alembic upgrade head` (head
-   `3368a8515fb8`), `pytest -q`, `ruff check .`.
+   `da8ac432941f`), `pytest -q`, `ruff check .`.
 2. Read `CLAUDE.md`, this roadmap and the private `private/HANDOVER.md` (review packet,
    pending clarifications, approved coverage).
 3. **Owner decisions open:**
-   - Approval to start Phase 5 (a scoped, qualitative pilot) and its model and budget.
+   - Approve or reject each of the 9 draft recommendations (`recommend-review-export` →
+     decisions → `recommend-review-import`). Until then `strategy-report --final` refuses.
    - Whether to approve more pending findings first (digital, marketing, partnerships,
      volunteers).
    - Clarification of the 11 pending items.
-   - A correction mechanism for findings with stored metrics unrelated to their claim.
+   - The finding whose stored metric is unrelated to its claim stays pending by owner decision.
    - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
      the deferred Phase 3 refreshes.
-4. Phase 5 reads only `review.approved_findings()` and must honor the review qualification
-   tags.
+4. Phase 6 (read-only API) has not started and needs approval. It may serve only
+   `publishable_recommendations()` to viewers, and must not expose INTERNAL columns without a
+   data-hosting decision.

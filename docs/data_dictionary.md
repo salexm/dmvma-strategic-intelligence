@@ -22,9 +22,18 @@ external services without authorization.
 | `tier` | core_peer, strategic_benchmark, capability_analog, potential_partner, commercial_platform, low_relevance | Relationship to DMVMA; separate from the relevance score |
 | `geo_scope` | dmv, us_regional, national, international, unknown | Normalized geography |
 | `capability_area` | artist_access_development, funding_resilience, local_promotion_events, wellness_accessibility, digital_utility_trust, marketing_outreach, partnerships, volunteer_sustainability | The 8 benchmarking priorities |
-| `action` | adopt, pilot, partner, monitor, avoid | Recommendation type |
+| `action` | adopt, pilot, partner, monitor, avoid | Recommendation type. `adopt` needs at least moderate evidence |
+| assessment `state` | observed, described, historical, unknown | Approved evidence says: currently delivered / mentioned but delivery unclear / past only / no approved evidence (not "absent") |
+| assessment `maturity` | single_practice, multiple_practices, NULL | Breadth of publicly described practices. Not quality or effectiveness; NULL = not known |
+| assessment `coverage` | none, limited, moderate, good | How much approved evidence exists (duplicates count once) |
+| `confidence` | low, medium, high | How safely a result can be read. `high` needs independent sources, so it is never assigned today |
+| `evidence_strength` | limited, moderate, strong | Moderate needs at least two organizations describing the same activity, and a current example. Strong needs independent sources |
+| recommendation `review_status` | pending, approved, rejected | A reviewer's judgement of the advice (wording and evidence). It is not a leadership decision to implement it, which is not stored |
+| `inactive_reason` | superseded, removed_from_playbook | Why a recommendation version is no longer current |
 
-Scores use a 0–3 scale. **NULL means unknown, never 0**; 0 is reserved for a verified lack.
+Ranking scores use a 0–3 scale. **NULL means unknown, never 0**; 0 is reserved for a verified
+lack. Recommendation ratings (0–3) are structured judgements used for ordering, never
+probabilities.
 
 ## Tables
 
@@ -45,8 +54,9 @@ Scores use a 0–3 scale. **NULL means unknown, never 0**; 0 is reserved for a v
 | `finding_reviews` | Append-only human review history | Decision, previous status, reviewer, note, content hash reviewed, source file |
 | `finding_links` | Derived relations between two findings of one org: `equivalent`, `possible_duplicate`, `metric_conflict` | Recomputed by `consolidate-findings`. `detail` holds similarity, or both figures with sources, periods and possible explanations. Findings are never merged or rewritten |
 
-Review notes start with standard qualification tags. Phase 5 must honor them; they never
-change a finding's content:
+Review notes carry standard qualification tags. They never change a finding's content.
+`evidence.py` enforces them from the rules in `config/benchmark.toml` and **fails closed**: an
+unknown or malformed tag, or a free-text note without a tag, excludes the finding from Phase 5.
 
 | Tag | Meaning |
 |---|---|
@@ -64,9 +74,10 @@ change a finding's content:
 assessment to be reused only for equivalent claims citing the identical excerpt
 (`finding_assessments.reused_from_id`). `finding_assessments.area_fits` records the judge's
 view of the capability area. Areas are never changed automatically.
-| `benchmark_scores` | Score per org × capability area × rubric version | Coverage and evidence quality tracked separately from the score |
-| `recommendations` | Recommendation fields + review status | `used_internal_context` audits the external-processing gate |
-| `recommendation_findings` | Links recommendations to supporting findings | A finding can't be deleted while cited |
+| `capability_assessments` | What approved evidence shows per org × capability area × method version | Derived and idempotent. `state`, `maturity`, `coverage` and `confidence` are separate; CHECKs keep `unknown` free of maturity, coverage and confidence. Holds no DMVMA profile text. Replaced the unused `benchmark_scores` |
+| `recommendations` | One row per version of a recommendation (`key`, `version`) | One current version per key. `priority_detail` holds ratings, weights, reasons, caps and weight sensitivity. **INTERNAL**: `summary`, `relevance_to_dmvma`, `dmvma_needs`, `dmvma_overlap_note` (`contains_internal_context`). `generator` records how it was produced |
+| `recommendation_findings` | Citations | Snapshot of the approved content hash, review and tags at citation time; a finding can't be deleted while cited |
+| `recommendation_reviews` | Append-only human review history | Same contract as `finding_reviews`; `content_hash` covers exactly what was reviewed |
 | `usage_records` | Every billable attempt (or dry-run plan, or cache hit) | Credits, tokens, estimated USD (OpenAI only), org, target URL, attempt number, error label |
 | `user_roles` | Supabase user → admin/viewer | Used in Phase 8 |
 

@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -241,6 +241,103 @@ class ExtractionConfig(BaseModel):
     stage_a: StageAConfig
     verification: VerificationConfig
     runs: dict[str, LlmRunPreset]
+
+
+# --- Phase 5 benchmarking + recommendations (config/benchmark.toml) --------------------------
+
+BENCHMARK_CONFIG_PATH = REPO_ROOT / "config" / "benchmark.toml"
+Level = Literal["low", "medium", "high"]
+
+
+class TagRule(BaseModel):
+    """Machine-readable effect of one review qualification tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weight: float = Field(gt=0, le=1)
+    delivery: Literal["historical", "unknown"] | None = None
+    money: Literal["mask"] | None = None
+    metrics: Literal["none", "self_reported"] | None = None
+    scope: Literal["specific"] | None = None
+    takes_refs: bool = False
+    caveat: str
+
+
+class EligibilityConfig(BaseModel):
+    excluded_flags: list[str]
+    unknown_delivery_flags: list[str]
+    allowed_auto_statuses: list[str]
+    partial_weight: float = Field(gt=0, le=1)
+
+
+class BenchmarkLevels(BaseModel):
+    coverage_moderate_units: int = Field(ge=1)
+    coverage_good_units: int = Field(ge=1)
+    confidence_medium_units: int = Field(ge=1)
+    confidence_medium_pages: int = Field(ge=1)
+    area_min_orgs: int = Field(ge=1)
+    area_min_units: int = Field(ge=1)
+
+
+class Practice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    area: str
+    label: str
+    theme: str | None = None  # same activity across areas; defaults to the practice itself
+    patterns: list[str]
+
+
+class ScoringConfig(BaseModel):
+    weights: dict[Literal["alignment", "evidence", "feasibility", "resources"], float]
+    high_min: float
+    medium_min: float
+    moderate_min_orgs: int = Field(ge=1)
+    moderate_min_weight: float = Field(gt=0)
+    moderate_min_current_units: int = Field(ge=0)
+    limited_evidence_cap: Level
+    passive_action_cap: Level
+    adopt_min_strength: Literal["limited", "moderate", "strong"]
+
+    @model_validator(mode="after")
+    def _complete(self) -> ScoringConfig:
+        if len(self.weights) != 4 or abs(sum(self.weights.values()) - 1) > 1e-9:
+            raise ValueError("scoring weights must cover all four criteria and sum to 1")
+        return self
+
+
+class RoadmapConfig(BaseModel):
+    max_active: int = Field(ge=1)
+    max_per_area: int = Field(ge=1)
+
+
+class WordingConfig(BaseModel):
+    banned_phrases: list[str]
+
+
+class BenchmarkConfig(BaseModel):
+    version: str
+    focus_areas: list[str]
+    tags: dict[str, TagRule]
+    eligibility: EligibilityConfig
+    benchmark: BenchmarkLevels
+    practices: list[Practice]
+    scoring: ScoringConfig
+    roadmap: RoadmapConfig
+    wording: WordingConfig
+
+    @model_validator(mode="after")
+    def _unique_practices(self) -> BenchmarkConfig:
+        keys = [p.key for p in self.practices]
+        if len(keys) != len(set(keys)):
+            raise ValueError("duplicate practice keys")
+        return self
+
+
+def load_benchmark_config(path: Path = BENCHMARK_CONFIG_PATH) -> BenchmarkConfig:
+    with path.open("rb") as fh:
+        return BenchmarkConfig.model_validate(tomllib.load(fh))
 
 
 def load_extraction_config(path: Path = EXTRACTION_CONFIG_PATH) -> ExtractionConfig:

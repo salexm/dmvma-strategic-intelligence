@@ -125,25 +125,28 @@ def test_check_constraints_reject_invalid_values(migrated, statement: str) -> No
     assert _sqlstate(err.value) == CHECK_VIOLATION
 
 
+ASSESSMENT = ("INSERT INTO capability_assessments (org_id, capability_area, method_version, state, "
+              "maturity, coverage, confidence, evidence_units, source_pages, "
+              "unreviewed_findings, rationale, input_hash, computed_at) VALUES "
+              "(:o, 'partnerships', :v, :state, :maturity, :coverage, :confidence, 0, 0, 0, "
+              "'r', 'h', now())")
+
+
 @pytest.mark.integration
-def test_unknown_benchmark_score_is_null_not_zero_and_range_enforced(migrated) -> None:
+def test_unknown_capability_has_no_maturity_coverage_or_confidence(migrated) -> None:
     with migrated.begin() as conn:
         org_id = conn.execute(text(
             "INSERT INTO organizations (canonical_name, normalized_name) "
             "VALUES ('Synthetic Org', 'synthetic org') RETURNING id"
         )).scalar_one()
-        conn.execute(text(
-            "INSERT INTO benchmark_scores (org_id, capability_area, rubric_version) "
-            "VALUES (:o, 'partnerships', 'v1')"
-        ), {"o": org_id})
-        score = conn.execute(text("SELECT score FROM benchmark_scores")).scalar_one()
-    assert score is None
-    with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
-        conn.execute(text(
-            "INSERT INTO benchmark_scores (org_id, capability_area, rubric_version, score) "
-            "VALUES (:o, 'marketing_outreach', 'v1', 4)"
-        ), {"o": org_id})
-    assert _sqlstate(err.value) == CHECK_VIOLATION
+        ok = {"o": org_id, "v": "v1", "state": "unknown", "maturity": None,
+              "coverage": "none", "confidence": None}
+        conn.execute(text(ASSESSMENT), ok)
+    for bad in ({"maturity": "single_practice"}, {"coverage": "limited"}, {"confidence": "low"},
+                {"state": "observed"}, {"state": "absent"}):
+        with pytest.raises(DBAPIError) as err, migrated.begin() as conn:
+            conn.execute(text(ASSESSMENT), ok | {"v": "v2"} | bad)
+        assert _sqlstate(err.value) == CHECK_VIOLATION, bad
 
 
 @pytest.mark.integration
