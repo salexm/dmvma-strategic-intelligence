@@ -1,5 +1,13 @@
-# Local services only. Everything listens on this computer (127.0.0.1), never on the network.
-# Port 5433 avoids clashing with any locally installed Postgres.
+# INTERNAL environment: real data, on this computer only. Every published port is bound to
+# 127.0.0.1, so nothing is reachable from the network. The public demo has its own file,
+# docker-compose.demo.yml, and shares nothing with this one.
+#
+#   docker compose up -d --wait                              database only (pipeline, tests)
+#   docker compose up -d --wait db auth                      plus the sign-in server
+#   docker compose --profile internal up -d --build --wait   everything, dashboard on port 5173
+#
+# The last two need the secrets that `python -m dmvma_intel.local_setup init` writes to
+# private/local/. Port 5433 avoids clashing with a locally installed Postgres.
 services:
   db:
     image: postgres:17-alpine
@@ -17,9 +25,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Sign-in server for the internal dashboard (the same one Supabase uses). Its settings and
-  # secrets come from private/local/auth.env: `python -m dmvma_intel.local_setup init`.
-  # Start: docker compose --profile internal up -d --wait
+  # Sign-in server for the internal dashboard (the same one Supabase uses).
   auth:
     image: supabase/gotrue:v2.200.0
     profiles: ["internal"]
@@ -36,6 +42,43 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # The dashboard, and the network that the API lives in (see docker/nginx/internal.conf).
+  dashboard:
+    image: strategic-intelligence-internal-dashboard
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args: { MODE: internal }
+    profiles: ["internal"]
+    ports:
+      - "127.0.0.1:5173:5170"
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      db: { condition: service_healthy }
+      auth: { condition: service_healthy }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    image: strategic-intelligence-internal-api
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    profiles: ["internal"]
+    # No network of its own: the API stays on 127.0.0.1, with all its local-only checks in force.
+    network_mode: "service:dashboard"
+    env_file:
+      - path: private/local/api.env
+        required: false
+    depends_on:
+      dashboard: { condition: service_healthy }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   dmvma_pg:

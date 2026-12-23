@@ -2,6 +2,7 @@
 
     python -m dmvma_intel.local_setup init
     python -m dmvma_intel.local_setup add-user EMAIL --role viewer|reviewer|admin
+    python -m dmvma_intel.local_setup set-password EMAIL
 
 ``init`` never migrates: applying a migration to real data is a separate, deliberate step.
 Generated secrets go to ``private/local/`` (gitignored) and are never printed.
@@ -37,6 +38,7 @@ WEB_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
 API_LOGIN = "dmvma_internal_api"
 AUTH_NAME = "dmvma_auth"  # its own login and its own database, apart from the research data
 MIN_PASSWORD = 12
+NO_ANSWER = "the sign-in server does not answer; start it first"
 
 
 def signing_key() -> dict[str, object]:
@@ -141,29 +143,60 @@ def _auth_database(engine: Engine) -> None:
         auth_engine.dispose()
 
 
-def _account(folder: Path, email: str, password: str) -> uuid.UUID:
-    """Creates the sign-in account, or finds an existing one (its password is not changed)."""
+def _auth_admin(folder: Path) -> httpx.Client:
+    """The sign-in server's administration, with a token that lasts one minute."""
     env = _read(folder / "auth.env")
     issuer, key = env["GOTRUE_JWT_ISSUER"], json.loads(env["GOTRUE_JWT_KEYS"])[0]
     now = int(time.time())
     token = jwt.encode({"role": "service_role", "aud": "authenticated", "iss": issuer,
                         "iat": now, "exp": now + 60}, jwt.PyJWK(key).key, algorithm="ES256",
                        headers={"kid": key["kid"]})
-    with httpx.Client(base_url=issuer, headers={"Authorization": f"Bearer {token}"}, timeout=10,
-                      trust_env=False) as client:
+    return httpx.Client(base_url=issuer, headers={"Authorization": f"Bearer {token}"}, timeout=10,
+                        trust_env=False)
+
+
+def _find(client: httpx.Client, email: str) -> uuid.UUID | None:
+    found = client.get("/admin/users", params={"per_page": 1000})
+    if not found.is_success:
+        raise SetupError(f"the sign-in server refused the request (HTTP {found.status_code})")
+    return next((uuid.UUID(user["id"]) for user in found.json().get("users", [])
+                 if user.get("email") == email), None)
+
+
+def _account(folder: Path, email: str, password: str) -> uuid.UUID:
+    """Creates the sign-in account, or finds an existing one (its password is not changed)."""
+    with _auth_admin(folder) as client:
         try:
             made = client.post("/admin/users", json={"email": email, "password": password,
                                                      "email_confirm": True})
-            if made.is_success:
-                return uuid.UUID(made.json()["id"])
-            found = client.get("/admin/users", params={"per_page": 1000})
+            existing = None if made.is_success else _find(client, email)
         except httpx.HTTPError:
-            raise SetupError("the sign-in server does not answer; start it first") from None
-    if found.is_success:
-        for user in found.json().get("users", []):
-            if user.get("email") == email:
-                return uuid.UUID(user["id"])
+            raise SetupError(NO_ANSWER) from None
+    if made.is_success:
+        return uuid.UUID(made.json()["id"])
+    if existing:
+        return existing
     raise SetupError(f"the sign-in server refused the account (HTTP {made.status_code})")
+
+
+def set_password(email: str, password: str, folder: Path = LOCAL_DIR) -> None:
+    """For a forgotten password. There is no mail server that could send a reset link."""
+    _check_password(password)
+    with _auth_admin(folder) as client:
+        try:
+            user_id = _find(client, email.strip().lower())
+            if user_id is None:
+                raise SetupError("there is no account with this email address")
+            done = client.put(f"/admin/users/{user_id}", json={"password": password})
+        except httpx.HTTPError:
+            raise SetupError(NO_ANSWER) from None
+    if not done.is_success:
+        raise SetupError(f"the sign-in server refused the password (HTTP {done.status_code})")
+
+
+def _check_password(password: str) -> None:
+    if len(password) < MIN_PASSWORD:
+        raise SetupError(f"the password needs at least {MIN_PASSWORD} characters")
 
 
 def add_user(owner_url: str, email: str, role: str, password: str,
@@ -171,8 +204,7 @@ def add_user(owner_url: str, email: str, role: str, password: str,
     email = email.strip().lower()
     if role not in ROLES:
         raise SetupError(f"role must be one of {', '.join(ROLES)}")
-    if len(password) < MIN_PASSWORD:
-        raise SetupError(f"the password needs at least {MIN_PASSWORD} characters")
+    _check_password(password)
     if not is_loopback(make_url(owner_url).host):
         raise SetupError("the internal environment is local-only; this database is not")
     user_id = _account(folder, email, password)
@@ -202,17 +234,23 @@ def main(argv: list[str] | None = None) -> None:
     user = commands.add_parser("add-user", help="create an account, or change its role")
     user.add_argument("email")
     user.add_argument("--role", choices=ROLES, required=True)
+    forgotten = commands.add_parser("set-password", help="replace a forgotten password")
+    forgotten.add_argument("email")
     args = parser.parse_args(argv)
     owner_url = Settings().database_url.get_secret_value()
     try:
         if args.command == "init":
             init(owner_url)
-            print("Done. Next: docker compose --profile internal up -d --wait")
+            print("Done. Next: docker compose --profile internal up -d --build --wait")
         else:
-            password = getpass.getpass("Password (ignored if the account exists): ")
+            password = getpass.getpass("New password: " if args.command == "set-password" else
+                                       "Password (ignored if the account exists): ")
             if password != getpass.getpass("Same password again: "):
                 raise SetupError("the two passwords differ; nothing was changed")
-            add_user(owner_url, args.email, args.role, password)
+            if args.command == "set-password":
+                set_password(args.email, password)
+            else:
+                add_user(owner_url, args.email, args.role, password)
             print("Done.")
     except SetupError as exc:
         sys.exit(f"Stopped: {exc}")

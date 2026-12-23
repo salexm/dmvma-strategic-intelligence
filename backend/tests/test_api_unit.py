@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import subprocess
 import sys
 import time
@@ -21,7 +22,8 @@ from dmvma_intel.api.auth import DemoSessions
 from dmvma_intel.api.demo import RateLimiter
 from dmvma_intel.api.errors import ApiError
 from dmvma_intel.api.schemas import DemoSessionRequest
-from dmvma_intel.api.settings import ApiSettings, is_loopback
+from dmvma_intel.api.settings import ApiSettings, is_loopback, load_api_settings
+from dmvma_intel.dbsetup import SetupError, tls_arguments
 
 from .api_support import (
     ISSUER,
@@ -76,6 +78,36 @@ def test_mode_is_required_and_demo_cannot_use_real_sign_in(monkeypatch) -> None:
     (None, False)])
 def test_loopback(host: str | None, expected: bool) -> None:
     assert is_loopback(host) is expected
+
+
+@pytest.mark.parametrize("host,verified", [
+    ("127.0.0.1", False), ("localhost", False), ("db", False),
+    ("db.example.org", True), ("10.0.0.4", True), ("[2001:db8::1]", True)])
+def test_remote_databases_need_a_verified_certificate(host: str, verified: bool) -> None:
+    arguments = tls_arguments(f"postgresql+pg8000://u:p@{host}:5432/x")
+    assert bool(arguments) is verified
+    if verified:
+        context = arguments["ssl_context"]
+        assert context.check_hostname and context.verify_mode is ssl.CERT_REQUIRED
+
+
+def test_a_broken_certificate_file_is_an_error_not_a_fallback() -> None:
+    with pytest.raises(SetupError, match="not valid"):
+        tls_arguments(REMOTE_DB, "-----BEGIN CERTIFICATE-----\nbroken\n")
+
+
+def test_demo_accepts_the_name_its_host_gives_it(monkeypatch) -> None:
+    for name in [n for n in os.environ if n.startswith("API_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "demo.example.org")
+    monkeypatch.setenv("API_MODE", "demo")
+    monkeypatch.setenv("API_DATABASE_URL", REMOTE_DB)
+    assert load_api_settings().allowed_hosts == ["127.0.0.1", "localhost", "demo.example.org"]
+    monkeypatch.setenv("API_MODE", "internal")
+    monkeypatch.setenv("API_DATABASE_URL", LOCAL_DB)
+    monkeypatch.setenv("API_AUTH_ISSUER", ISSUER)
+    monkeypatch.setenv("API_AUTH_JWKS_URL", f"{ISSUER}/keys")
+    assert "demo.example.org" not in load_api_settings().allowed_hosts
 
 
 # --- Demo process isolation -------------------------------------------------------------------

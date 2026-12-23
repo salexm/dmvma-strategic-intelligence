@@ -3,6 +3,9 @@
 A modular monolith with one backend package (`dmvma_intel`), one PostgreSQL database, and
 a static React frontend. Research execution is kept separate from serving the dashboard.
 
+Shorter introductions: [how the pipeline works](pipeline.md), [security](security.md),
+[deployment](deployment.md). This page records the design decisions behind them.
+
 ## Data flow
 
 ```
@@ -118,6 +121,31 @@ browser ─► API (loopback only in internal mode)
 - **Sessions last for one browser tab.** Closing it signs out.
 - **Accessibility** is checked with axe (WCAG 2.2 AA rules) on every page, on desktop and phone
   sizes. Automated checks do not replace a test with real users.
+
+### Containers, builds and deployment
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | Internal: database, sign-in server, and with the profile `internal` the API and dashboard |
+| `docker-compose.demo.yml` | Demo: its own project and network, database in memory, no env file and no mounted folder |
+| `docker/api.Dockerfile`, `docker/web.Dockerfile` | One API image; one dashboard image per environment |
+| `render.yaml` | Demo hosting. Automatic deployment is off. |
+| `scripts/check_builds.py` | Searches builds and images for credentials, private files and unexpected addresses |
+
+- **Loopback also inside containers.** The internal API refuses any address but this computer's, and
+  a container has its own "this computer". Loosening the rule would have removed a safeguard, so the
+  API shares the dashboard container's network, and nginx there forwards the three local ports.
+  All ports are published on 127.0.0.1 only.
+- **The build context is a list of what may go in,** not of what must stay out. A new private folder
+  is left out by default.
+- **TLS to a remote database is always verified.** pg8000 would otherwise accept any certificate.
+  Only loopback and container-network hosts connect without TLS.
+- **Supabase's web roles get nothing.** Supabase grants them rights on new tables and functions by
+  default; the demo seed removes those. Tested on the real Supabase PostgreSQL image.
+- **The demo seed is run by a person from their own computer.** The hosted API never holds the
+  database owner's password.
+- **CI needs no secrets.** The read-only demo is tested as containers, decisions with the local
+  launcher, so both modes and both ways to start are covered.
 
 ## Phase 5: benchmarking and recommendations
 

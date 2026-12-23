@@ -1,0 +1,48 @@
+# PUBLIC DEMO on Render's free plan: invented data only, visitors can look but not decide.
+# Nothing here deploys by itself: the owner creates the Blueprint, and each deploy is started by
+# hand (autoDeployTrigger: off). Steps and limits: docs/deployment.md.
+#
+# The internal application is never deployed. Its API refuses any address but this computer's.
+#
+# If Render gives the services other names than those below, change the three addresses to match.
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: strategic-intelligence-demo-api
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: "off"
+    envVars:
+      - { key: PORT, value: "10000" }
+      - { key: API_PORT, value: "10000" }
+      - { key: API_MODE, value: demo }
+      - { key: API_CORS_ORIGINS, value: '["https://strategic-intelligence-demo.onrender.com"]' }
+      - { key: API_DEMO_ALLOW_REVIEWS, value: "false" }
+      # Render asks for these two when the Blueprint is created. They never go into this file.
+      - { key: API_DATABASE_URL, sync: false } # the restricted dmvma_demo_api login, not postgres
+      - { key: API_DATABASE_CA, sync: false } # text of the certificate file from Supabase
+
+  - type: web
+    name: strategic-intelligence-demo
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: dist/demo
+    autoDeployTrigger: "off"
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: WEB_API_URL, value: "https://strategic-intelligence-demo-api.onrender.com" }
+    routes:
+      - { type: rewrite, source: /*, destination: /index.html }
+    headers: # the same as docker/nginx/headers.inc
+      - { path: /*, name: Content-Security-Policy, value: "frame-ancestors 'none'" }
+      - { path: /*, name: X-Content-Type-Options, value: nosniff }
+      - { path: /*, name: X-Frame-Options, value: DENY }
+      - { path: /*, name: Referrer-Policy, value: no-referrer }
+      - { path: /*, name: Permissions-Policy, value: "camera=(), geolocation=(), microphone=()" }

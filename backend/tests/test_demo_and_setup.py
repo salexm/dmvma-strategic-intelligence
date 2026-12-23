@@ -8,6 +8,7 @@ import json
 import uuid
 from collections import Counter
 
+import httpx
 import pytest
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.engine import make_url
@@ -19,7 +20,7 @@ from dmvma_intel.api import guard
 from dmvma_intel.api.app import create_app
 from dmvma_intel.api.auth import SupabaseVerifier
 from dmvma_intel.api.settings import ApiSettings
-from dmvma_intel.dbsetup import SetupError
+from dmvma_intel.dbsetup import WEB_ROLES, SetupError
 from dmvma_intel.models import (
     Finding,
     Organization,
@@ -61,14 +62,33 @@ def _drop(server, databases: tuple[str, ...], roles: tuple[str, ...]) -> None:
 # --- Demo -------------------------------------------------------------------------------------
 
 
+def _like_supabase(server, url: str) -> list[str]:
+    """Web roles that automatically get access to every new object. Returns the roles made."""
+    with server.connect() as conn:
+        missing = [r for r in WEB_ROLES if not conn.execute(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": r}).scalar()]
+        for role in missing:
+            conn.execute(text(f"CREATE ROLE {role} NOLOGIN"))
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        for role in WEB_ROLES:
+            conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
+            for kind in ("TABLES", "SEQUENCES", "FUNCTIONS"):
+                conn.execute(text(
+                    f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON {kind} TO {role}"))
+    engine.dispose()
+    return missing
+
+
 @pytest.fixture(scope="module")
 def demo_url(server):
     url = _fresh_database(server, "dmvma_test_demo")
+    roles = _like_supabase(server, url)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(demo_seed, "API_LOGIN", DEMO_LOGIN)
         demo_seed.prepare(url, DEMO_PASSWORD)
     yield url
-    _drop(server, ("dmvma_test_demo",), (DEMO_LOGIN,))
+    _drop(server, ("dmvma_test_demo",), (DEMO_LOGIN, *roles))
 
 
 @pytest.fixture
@@ -113,6 +133,19 @@ def test_demo_data_covers_every_state(owner) -> None:
             "approved", "pending", "rejected"}
         assert Counter(s.scalars(select(Recommendation.review_status))) == {
             "approved": 4, "pending": 2, "rejected": 1}
+
+
+def test_supabase_web_roles_get_nothing(owner) -> None:
+    with owner.connect() as conn:
+        for role in WEB_ROLES:
+            tables, functions = conn.execute(text(
+                "SELECT (SELECT count(*) FROM pg_class c WHERE relnamespace = 'public'"
+                "::regnamespace AND relkind = 'r' AND has_table_privilege(:r, c.oid, "
+                "'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')), (SELECT count(*) FROM pg_proc p "
+                "WHERE pronamespace = 'public'::regnamespace "
+                "AND has_function_privilege(:r, p.oid, 'EXECUTE'))"),
+                {"r": role}).one()
+            assert (role, tables, functions) == (role, 0, 0)
 
 
 def test_demo_is_labelled_and_entirely_invented(demo: Api, owner) -> None:
@@ -308,3 +341,30 @@ def test_mistyped_password_changes_nothing(monkeypatch, capsys) -> None:
         local_setup.main(["add-user", "a@example.org", "--role", "admin"])
     assert "password-" not in str(err.value) + capsys.readouterr().out
     assert "long-password" not in str(err.value)
+
+
+def test_forgotten_password_is_replaced_for_that_account_only(tmp_path, monkeypatch) -> None:
+    local_setup._write(tmp_path / "auth.env", {
+        "GOTRUE_JWT_ISSUER": "http://127.0.0.1:9999",
+        "GOTRUE_JWT_KEYS": json.dumps([local_setup.signing_key()])})
+    ann, sent = uuid.UUID(int=1), []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        assert request.headers["Authorization"].startswith("Bearer ey")
+        if request.method == "GET":
+            return httpx.Response(200, json={"users": [
+                {"id": str(uuid.UUID(int=2)), "email": "bo@example.org"},
+                {"id": str(ann), "email": "ann@example.org"}]})
+        sent.append((request.method, request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={})
+
+    client = httpx.Client
+    monkeypatch.setattr(local_setup.httpx, "Client", lambda **kw: client(
+        transport=httpx.MockTransport(server), **kw))
+    local_setup.set_password(" Ann@Example.org ", "long-password-2", tmp_path)
+    assert sent == [("PUT", f"/admin/users/{ann}", {"password": "long-password-2"})]
+    for email, password, problem in (("cy@example.org", "long-password-2", "no account"),
+                                     ("ann@example.org", "short", "at least 12")):
+        with pytest.raises(SetupError, match=problem):
+            local_setup.set_password(email, password, tmp_path)
+    assert len(sent) == 1

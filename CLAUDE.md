@@ -74,7 +74,8 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
     affects results, and never loosen a rule to improve a specific recommendation's rank.
   Decisions that name specific organizations live only in private files.
 - **Phase 6 (API, dashboard, demo; approved in steps):** 6A–6B are done and approved. 6C–6D
-  (dashboard) are done and approved. 6E is approved up to Stop 3 (no commit or deployment).
+  (dashboard) are done and approved. 6E (Docker, CI, deployment files, guides) is built and at
+  Stop 3. Committing it and deploying the demo are two separate approvals.
   - Real database is at `5b1f0c7e9a42`, marked `internal`, with local sign-in set up
     (`private/local/`). Any later migration of it needs a fresh verified backup and approval.
   - Build, test and screenshot the frontend with demo data only.
@@ -82,6 +83,10 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
     server-wide.
   - Owner decisions: local Supabase Auth; internal viewers may see published DMVMA reasoning; no
     DMVMA column in the benchmark matrix; admins may review; internal API stays local-only.
+  - Containers: the internal API stays on loopback by sharing the dashboard container's network. Never
+    loosen the loopback checks instead. Never run `docker compose down -v` (deletes real data). Test
+    the internal stack only with another project name, ports, database and env files.
+  - `render.yaml` and `docker-compose.demo.yml` are demo only. The owner enters hosting secrets.
   - Every new route needs `Viewer`/`Reviewer`/`Admin` and an entry in the role test. Database rules
     live in the migration; both layers must hold on their own.
   - The demo holds invented data only and can never have an administrator. Never point demo tools
@@ -132,7 +137,10 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   `config/benchmark.toml`: Phase 5 tag rules, practice vocabulary, thresholds, weights.
 - `frontend/`: `src/{api,session,lib,components,pages,test}`, `e2e/` (Playwright, demo only). All
   reader-facing words for stored values live in `src/lib/labels.ts`. `scripts/demo_local.py` runs
-  the demo API from a copy of the code.
+  the demo API from a copy of the code; `scripts/check_builds.py` audits builds and images.
+- `docker/`, `docker-compose.yml` (internal), `docker-compose.demo.yml`, `render.yaml` (demo).
+  `.dockerignore` lists what may enter an image. `backend/constraints.txt` pins tested versions.
+- `docs/`: `pipeline`, `security`, `deployment`, `leadership-guide` (nontechnical), `architecture`.
 - `private/` (gitignored) holds confidential derived files: DMVMA profile, labels, reports,
   review CSVs, caches, handover. Test fixtures must be invented from scratch.
 
@@ -179,6 +187,10 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   `private/reports/phase5/`.
 - API schema for the frontend: `../.venv/Scripts/python -m dmvma_intel.api --schema` after any
   route or model change (a test fails if `docs/openapi.json` is outdated), then `npm run gen:api`.
+- Containers: `docker compose -f docker-compose.demo.yml up --build --wait` (demo, port 5174);
+  `docker compose --profile internal up -d --build --wait` (internal, port 5173).
+  Audit: `python scripts/check_builds.py frontend/dist/demo image:NAME`.
 - Dashboard (from `frontend/`): `npm run dev` (demo) | `dev:internal` | `lint` | `typecheck` |
-  `test` | `e2e` (`DEMO_READ_ONLY=1` for the read-only demo, `SCREENSHOTS=dir` for screenshots).
+  `test` | `e2e` (`DEMO_READ_ONLY=1` for the read-only demo, `SCREENSHOTS=dir` for screenshots,
+  plus `README_ONLY=1` for those in `docs/images`; `E2E_RUNNING=1` tests the running containers).
   npm on this machine needs `NODE_OPTIONS=--use-system-ca`.

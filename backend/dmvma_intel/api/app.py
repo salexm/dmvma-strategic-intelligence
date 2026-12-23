@@ -21,6 +21,7 @@ from dmvma_intel.api.errors import error_response
 from dmvma_intel.api.routes import admin, api, public
 from dmvma_intel.api.settings import ApiSettings, is_loopback
 from dmvma_intel.config import REPO_ROOT, load_benchmark_config
+from dmvma_intel.dbsetup import tls_arguments
 
 PREFIX = "/api/v1"
 TITLE, VERSION = "Strategic Intelligence API", "1.0.0"
@@ -44,7 +45,9 @@ Next = Callable[[Request], Awaitable[Response]]
 def create_app(settings: ApiSettings, *, root: Path = REPO_ROOT,
                verifier: TokenVerifier | None = None) -> FastAPI:
     guard.check_process(settings, os.environ, root)
-    engine = create_engine(settings.database_url.get_secret_value(), pool_pre_ping=True,
+    url = settings.database_url.get_secret_value()
+    engine = create_engine(url, connect_args=tls_arguments(url, settings.database_ca),
+                           pool_pre_ping=True,
                            pool_size=5, max_overflow=5, pool_timeout=10, hide_parameters=True)
     guard.check_database(settings, engine)
     is_demo = settings.mode == "demo"

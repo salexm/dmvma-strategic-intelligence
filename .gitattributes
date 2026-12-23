@@ -1,0 +1,3 @@
+# LF everywhere, also on Windows: these files are used inside Linux containers.
+* text=auto eol=lf
+*.png binary

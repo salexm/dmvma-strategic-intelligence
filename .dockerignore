@@ -1,0 +1,19 @@
+# Allow-list: Docker only ever receives what is named here. Never add data/, private/ or .env.
+*
+!backend/pyproject.toml
+!backend/constraints.txt
+!backend/alembic.ini
+!backend/alembic
+!backend/dmvma_intel
+!config
+!docker
+!frontend
+frontend/node_modules
+frontend/dist
+frontend/e2e
+frontend/test-results
+frontend/playwright-report
+frontend/.env*
+**/__pycache__
+**/*.egg-info
+**/.DS_Store

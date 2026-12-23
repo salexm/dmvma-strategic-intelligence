@@ -32,6 +32,8 @@ class ApiSettings(BaseSettings):
 
     mode: Literal["internal", "demo"]  # required: there is no default environment
     database_url: SecretStr
+    # PEM text of the certificate authority, for a database on another machine (demo only).
+    database_ca: str | None = None
     host: str | None = None  # internal mode always uses 127.0.0.1
     port: int = Field(default=8000, ge=1, le=65535)
     cors_origins: list[str] = Field(default_factory=list)
@@ -72,4 +74,8 @@ class ApiSettings(BaseSettings):
 
 def load_api_settings() -> ApiSettings:
     """``API_ENV_FILE`` may name a local settings file; it is never guessed."""
-    return ApiSettings(_env_file=os.environ.get("API_ENV_FILE"))
+    settings = ApiSettings(_env_file=os.environ.get("API_ENV_FILE"))
+    # Render tells a service its own public name and checks its health under that name.
+    if settings.mode == "demo" and (own := os.environ.get("RENDER_EXTERNAL_HOSTNAME")):
+        settings.allowed_hosts.append(own)
+    return settings

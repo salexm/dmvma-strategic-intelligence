@@ -2,6 +2,8 @@
 
     DEMO_OWNER_DATABASE_URL=... DEMO_API_PASSWORD=... python -m dmvma_intel.demo_seed
 
+For a database on another machine, ``DEMO_DATABASE_CA_FILE`` names its CA certificate file.
+
 A fictional arts network and fictional peers (theatre, dance, crafts), written from scratch for
 this file. Nothing is read from ``.env``, ``private/``, ``data/`` or another database. The normal
 engine then benchmarks the invented evidence and generates the recommendations, so the demo
@@ -25,7 +27,13 @@ from dmvma_intel.api.auth import DemoSessions
 from dmvma_intel.benchmark import ProfileMapping, build_benchmark, save_benchmark
 from dmvma_intel.config import REPO_ROOT, load_benchmark_config
 from dmvma_intel.db import session_scope
-from dmvma_intel.dbsetup import SetupError, ensure_login, mark_environment
+from dmvma_intel.dbsetup import (
+    SetupError,
+    close_web_api,
+    ensure_login,
+    mark_environment,
+    tls_arguments,
+)
 from dmvma_intel.evidence import collect_evidence
 from dmvma_intel.models import (
     CAPABILITY_AREAS,
@@ -450,6 +458,7 @@ def seed(engine: Engine, now: datetime | None = None) -> dict[str, int]:
                                   s.query(Recommendation))}
     with engine.begin() as conn:
         _install_reset(conn)
+        close_web_api(conn)
     return counts
 
 
@@ -511,12 +520,13 @@ def _install_reset(conn: Connection) -> None:
         conn.exec_driver_sql(statement)
 
 
-def prepare(url: str, api_password: str) -> dict[str, int]:
+def prepare(url: str, api_password: str, ca_certificate: str | None = None) -> dict[str, int]:
     """Migrate, mark, seed, and create the restricted login."""
     from alembic import command
     from alembic.config import Config
 
-    engine = create_engine(url, hide_parameters=True)
+    engine = create_engine(url, connect_args=tls_arguments(url, ca_certificate),
+                           hide_parameters=True)
     try:
         with engine.connect() as conn:
             tables = set(inspect(conn).get_table_names())
@@ -532,8 +542,9 @@ def prepare(url: str, api_password: str) -> dict[str, int]:
         backend = Path(__file__).resolve().parents[1]
         cfg = Config(str(backend / "alembic.ini"))
         cfg.set_main_option("script_location", str(backend / "alembic"))
-        cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
-        command.upgrade(cfg, "head")
+        with engine.connect() as conn:
+            cfg.attributes["connection"] = conn  # the same, verified connection settings
+            command.upgrade(cfg, "head")
         with engine.begin() as conn:
             mark_environment(conn, "demo")
             ensure_login(conn, API_LOGIN, api_password, member_of="dmvma_api")
@@ -547,9 +558,11 @@ def main() -> None:
     if not url or not password or len(password) < 16:
         sys.exit("Set DEMO_OWNER_DATABASE_URL and DEMO_API_PASSWORD (16 characters or more). "
                  f"The normal settings in {REPO_ROOT.name}/.env are ignored on purpose.")
+    ca_file = os.environ.get("DEMO_DATABASE_CA_FILE")
     try:
-        print("Demo data ready:", prepare(url, password))
-    except SetupError as exc:
+        ca = Path(ca_file).read_text("utf-8") if ca_file else None
+        print("Demo data ready:", prepare(url, password, ca))
+    except (SetupError, OSError) as exc:
         sys.exit(f"Refused: {exc}")
 
 

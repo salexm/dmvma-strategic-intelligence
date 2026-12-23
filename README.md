@@ -1,241 +1,202 @@
 # DMVMA Strategic Intelligence Platform
 
-An evidence-grounded competitive intelligence tool for DMV Music Alliance leadership. It
-ranks comparable organizations, researches their public websites, extracts structured
-findings with source evidence, checks that evidence automatically and by human review,
-benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
+A competitive intelligence tool for the leadership of DMV Music Alliance (DMVMA), a nonprofit. It
+finds comparable organizations, reads their public websites, turns what they say into checked
+findings, and derives strategic recommendations. Every recommendation links back to the sentence
+on the web page it rests on, and nothing is published before a person has approved it.
 
-> **Status:** Phases 1–5 built; Phase 6 in progress (API and dashboard are built; deployment is next). The Phase 5 recommendations are drafts awaiting human review:
-> - ingestion and explainable ranking;
-> - automated web research and a provisional hybrid ranking (the rule-based ranking stays
->   operational);
-> - structured extraction with deterministic and AI evidence checks, and human review;
-> - qualitative benchmarking and an explainable recommendation engine, using human-approved
->   findings only. The code makes no LLM calls; an AI assistant helped draft the private
->   wording (see [Data handling](#data-handling)). Recommendations stay drafts until a human
->   approves them.
->
-> Research data, recommendations and reports are private and never committed. See
-> [docs/roadmap.md](docs/roadmap.md).
+![Overview page of the demo](docs/images/overview-viewer.png)
 
-## How it works
+*All screenshots show the public demo. Every organization, finding, number and recommendation in
+it is invented.*
 
-```
-Inventory (local) → relevance ranking → website research (Firecrawl) → structured extraction
-(OpenAI) → evidence matching + LLM check → human review → benchmarking → recommendations
-→ PostgreSQL → API (reading and human review only) → dashboard
-```
+> **Status.** All parts are built and tested. The real research results are private, stay on one
+> computer and are not in this repository. The recommendations made from them are drafts until a
+> person approves them. The public demo is ready to deploy but not deployed yet.
 
-Research runs only from the command line, under hard budget caps. The dashboard never
-triggers paid API calls. Details: [docs/architecture.md](docs/architecture.md).
+## What it does
 
-## Local setup (Windows, Git Bash)
+| | |
+|---|---|
+| **Finds comparable organizations** | Explainable scoring on six criteria. Missing information counts as unknown, never as zero. |
+| **Reads public websites carefully** | Respects robots.txt, picks at most 10 useful pages per organization, stores what it read, and stops at fixed spending limits. |
+| **Extracts findings with evidence** | Each claim keeps its exact quote, source page and date. |
+| **Checks them three times** | Exact text match by code, then a second AI model, then a person. Only the person's approval counts. |
+| **Benchmarks without ranking** | Shows what organizations say they do, topic by topic, and where nothing is known. |
+| **Recommends with reasons** | Priority comes from four rated criteria that are shown. Withdraw a source, and the recommendation is no longer published. |
+| **Works for nontechnical readers** | Plain language, tables behind every chart, keyboard and phone support, WCAG 2.2 AA rules checked automatically. |
 
-Prerequisites: Python 3.12, Docker Desktop (running); Node 22 or newer for the dashboard.
-
-```bash
-cp .env.example .env              # then fill in values locally; never commit .env
-docker compose up -d --wait       # local Postgres on 127.0.0.1:5433
-python -m venv .venv
-.venv/Scripts/python -m pip install -e "backend[dev]"
-cd backend
-../.venv/Scripts/alembic upgrade head
-../.venv/Scripts/python -m pytest -q
-../.venv/Scripts/ruff check .
-```
-
-Integration tests use a separate `dmvma_test` database (created automatically) and are
-skipped if Postgres isn't reachable.
-
-## Offline pipeline commands (from `backend/`)
-
-```bash
-../.venv/Scripts/python -m dmvma_intel.cli ingest          # inventory → Postgres (idempotent)
-../.venv/Scripts/python -m dmvma_intel.cli rank            # scores, tiers, explanations, shortlist
-../.venv/Scripts/python -m dmvma_intel.cli eval-template   # blind labeling sheet
-../.venv/Scripts/python -m dmvma_intel.cli eval-ranking    # metrics once labels exist
-```
-
-None of these commands call an external API. Reports are written to `private/`.
-
-### Web research commands (Phase 3)
-
-```bash
-../.venv/Scripts/python -m dmvma_intel.cli research --preset A         # dry run (default)
-../.venv/Scripts/python -m dmvma_intel.cli research --preset A --live  # billable, approved runs only
-../.venv/Scripts/python -m dmvma_intel.cli research --resume <run_id> --live
-../.venv/Scripts/python -m dmvma_intel.cli rank-hybrid                 # local, from stored embeddings
-../.venv/Scripts/python -m dmvma_intel.cli run-summary <run_id>
-../.venv/Scripts/python -m dmvma_intel.cli apply-corrections        # owner-verified record fixes (private file)
-```
-
-`research` is a **dry run unless `--live` is given**: it prints the planned Firecrawl
-credits and OpenAI cost per cap, with the safety margin, and records the plan. A live run
-is refused if the plan does not fit the caps, if the DMVMA profile is not approved, or if a
-key is missing. Presets live in `config/research.toml`.
-
-### Findings pipeline commands (Phase 4)
-
-```bash
-../.venv/Scripts/python -m dmvma_intel.cli extract              # dry run: plan + worst-case cost
-../.venv/Scripts/python -m dmvma_intel.cli extract --live       # approved runs only
-../.venv/Scripts/python -m dmvma_intel.cli assess [--live]      # AI evidence assessment
-../.venv/Scripts/python -m dmvma_intel.cli review-export        # private CSV for reviewers
-../.venv/Scripts/python -m dmvma_intel.cli review-import FILE   # apply decisions (all-or-nothing)
-../.venv/Scripts/python -m dmvma_intel.cli findings-summary
-```
-
-Each stored public page is turned into findings in three stages:
-
-1. **Extraction.** A strict-schema model call returns a capability area, a claim, a
-   verbatim excerpt, a delivery status (implemented, historical, planned,
-   under_development or unknown), and any metrics or dates.
-2. **Stage A (deterministic).** The excerpt must be found in the stored text. Numbers in
-   the claim, and any stored metrics or dates, must appear in the excerpt. Injection-like
-   text is flagged.
-3. **Stage B (AI judge).** A different model rates the support. Results are labelled
-   "AI-checked", never "verified".
-
-Only human-approved findings, reviewed through the CSV round-trip, can feed benchmarking.
-
-### Benchmark and recommendation commands (Phase 5, offline)
-
-```bash
-../.venv/Scripts/python -m dmvma_intel.cli benchmark                 # what approved evidence shows
-../.venv/Scripts/python -m dmvma_intel.cli recommend                 # benchmark + recommendations
-../.venv/Scripts/python -m dmvma_intel.cli recommend-review-export   # private CSV for the reviewer
-../.venv/Scripts/python -m dmvma_intel.cli recommend-review-import FILE
-../.venv/Scripts/python -m dmvma_intel.cli strategy-report           # private draft (Markdown + HTML)
-../.venv/Scripts/python -m dmvma_intel.cli strategy-report --final   # approved items only
-```
-
-- **Benchmark.** For each organization and area it reports what is described as current, how
-  broad that is, how much evidence exists and how safely it can be read. No approved evidence
-  means "not known", never zero. Organizations are not ranked, and offering a program is never
-  treated as proof that it works.
-- **Recommendations.** Wording comes from a private playbook and is checked before it is stored:
-  every citation must be an eligible approved finding, and amounts, percentages, effectiveness
-  claims and uncited organizations are rejected. Priority is computed from four rated criteria
-  with reasons. It is a structured judgement, not a probability.
-- **Publication.** A recommendation is final only if a human approved exactly that content and
-  all its evidence is still approved, unchanged and current.
-- **Advice, not decisions.** Approval covers the wording and evidence. Whether to implement
-  anything is a separate leadership decision that this system does not record.
-
-### Web API (Phase 6)
-
-The API serves approved evidence to viewers and the review workflow to reviewers. It cannot
-start research or call a language model, and it holds no provider keys. Routes:
-[docs/openapi.json](docs/openapi.json); design:
-[docs/architecture.md](docs/architecture.md#phase-6-web-api-and-access-control).
-
-There are two separate environments, and the API refuses to start if they are mixed up:
-
-| | Internal | Public demo |
+| Benchmarking | Recommendation | Evidence review |
 |---|---|---|
-| Data | Real, on this computer only | Entirely invented (fictional arts organizations) |
-| Sign-in | Local Supabase Auth, no public sign-up | One click as a fictional viewer or reviewer |
-| Administrator | Yes | Does not exist |
-| Reviews | Permanent, under your own name | Reset automatically |
+| ![Matrix of organizations and topics](docs/images/benchmark-matrix.png) | ![Recommendation with reasons and first steps](docs/images/recommendation.png) | ![A finding next to its source text](docs/images/review-finding.png) |
 
-Internal setup, once, **after backing up and migrating the database**:
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph cli["Pipeline: command line only, fixed spending limits"]
+    direction TB
+    A[Rank organizations] --> B[Read public pages<br/>Firecrawl]
+    B --> C[Extract findings<br/>OpenAI]
+    C --> D[Check quotes by code,<br/>then a second model]
+    E[Benchmark and<br/>recommend, no AI calls]
+  end
+  DB[(PostgreSQL<br/>row-level security)]
+  API[FastAPI<br/>read and review only]
+  WEB[React dashboard]
+  P((Reviewer))
+  D --> DB
+  DB -- approved findings only --> E
+  E -- drafts --> DB
+  DB <--> API <--> WEB
+  P -- approves or rejects --> WEB
+```
+
+- **The dashboard can never spend money.** Only the command line can call paid services.
+- **Two separate environments.** The internal one holds real data and accepts connections from
+  its own computer only. The public demo holds invented data and has no administrator.
+- **Access is checked twice**, by the API and again by the database.
+
+| Read more | |
+|---|---|
+| [How the pipeline works](docs/pipeline.md) | Research, evidence checks, recommendation engine, commands |
+| [Security](docs/security.md) | Access control, data separation, what protects what, remaining risks |
+| [Deployment](docs/deployment.md) | Public demo on Render and Supabase |
+| [Guide for leadership](docs/leadership-guide.md) | Using the dashboard, without technical terms |
+| [Architecture](docs/architecture.md) · [Data dictionary](docs/data_dictionary.md) · [API schema](docs/openapi.json) · [Roadmap](docs/roadmap.md) | Design decisions, tables, routes, history |
+
+## Technology
+
+| Part | Used |
+|---|---|
+| Pipeline and API | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, httpx |
+| Database and sign-in | PostgreSQL 17 with row-level security; Supabase Auth, run locally |
+| AI and web reading | OpenAI (structured outputs, embeddings), Firecrawl |
+| Dashboard | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
+| Quality | pytest, Vitest, Playwright, axe, Ruff, ESLint, gitleaks, GitHub Actions |
+| Hosting | Docker locally; Render and Supabase free plans for the demo |
+
+## Try the demo
+
+You need [Docker](https://www.docker.com/products/docker-desktop/). Nothing else, and no account.
 
 ```bash
-../.venv/Scripts/python -m dmvma_intel.local_setup init      # writes secrets to private/local/
-docker compose --profile internal up -d --wait               # adds the sign-in server
+docker compose -f docker-compose.demo.yml up --build --wait
+```
+
+Open <http://127.0.0.1:5174>. Switch between "Viewer" and "Reviewer" at the top right. Decisions are
+switched off, as in the public demo. To try them, put `DEMO_ALLOW_REVIEWS=true` in front of the
+command. Stop with `docker compose -f docker-compose.demo.yml down`; the data is thrown away.
+
+## Set up for development
+
+You need Python 3.12, Node 22.12 or newer, and Docker. The commands are for Git Bash on Windows; on
+Linux and macOS use `.venv/bin/` instead of `.venv/Scripts/`.
+
+```bash
+cp .env.example .env                       # fill in locally, never commit
+docker compose up -d --wait                # database on 127.0.0.1:5433
+python -m venv .venv
+.venv/Scripts/python -m pip install -c backend/constraints.txt -e "backend[dev]"
+(cd backend && ../.venv/Scripts/alembic upgrade head)
+(cd frontend && npm ci)
+```
+
+The demo with automatic reload, in two terminals:
+
+```bash
+.venv/Scripts/python scripts/demo_local.py # throwaway database + API; --reviews allows decisions
+cd frontend && npm run dev                 # http://127.0.0.1:5174
+```
+
+### Tests
+
+```bash
+cd backend  && ../.venv/Scripts/python -m pytest -q && ../.venv/Scripts/ruff check . ../scripts
+cd frontend && npm run lint && npm run typecheck && npm test
+npx playwright install chromium            # once
+npm run e2e                                # browser tests; starts the demo by itself
+```
+
+- Tests use invented data and fake providers. They never call a paid service.
+- Database tests create their own `dmvma_test` database and are skipped if PostgreSQL isn't
+  running. PostgreSQL roles are shared by a whole server, so point `TEST_DATABASE_URL` at a
+  throwaway server if yours also holds real data.
+- `python scripts/check_builds.py frontend/dist/demo` checks that a production build holds no
+  credentials, private files or unexpected addresses. It also checks container images.
+- GitHub Actions runs all of this on every push, plus migrations on an empty database, browser
+  tests against the containers, and a secret scan of the whole history.
+
+## Run the internal application
+
+For DMVMA only. It needs the private research database, and it works on that computer only.
+
+Once, **after backing up and migrating the database** (from `backend/`):
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.local_setup init     # writes secrets to private/local/
+docker compose up -d --wait db auth                         # database and sign-in server
 ../.venv/Scripts/python -m dmvma_intel.local_setup add-user EMAIL --role admin
-API_ENV_FILE=../private/local/api.env ../.venv/Scripts/python -m dmvma_intel.api
 ```
 
-Demo data goes only into an empty database, or one already marked as a demo:
+The last command asks for the password without showing it. Roles are `viewer`, `reviewer` and
+`admin`. For a forgotten password, use `set-password EMAIL` the same way. Then, each time:
 
 ```bash
-DEMO_OWNER_DATABASE_URL=... DEMO_API_PASSWORD=... ../.venv/Scripts/python -m dmvma_intel.demo_seed
+docker compose --profile internal up -d --build --wait      # http://127.0.0.1:5173
+docker compose --profile internal stop                      # stops it, keeps all data
 ```
 
-### Dashboard (Phase 6)
+Never add `-v` to `docker compose down` here: it would delete the research database.
 
-React and TypeScript. Six pages: overview, organizations, benchmarking, recommendations, and for
-reviewers evidence review and research operations.
-
-Try the demo (invented data, two terminals):
+For work on the code, the API and dashboard also run without containers:
 
 ```bash
-.venv/Scripts/python scripts/demo_local.py     # throwaway database + API; add --reviews to allow decisions
-cd frontend && npm install && npm run dev      # http://127.0.0.1:5174
+API_ENV_FILE=../private/local/api.env ../.venv/Scripts/python -m dmvma_intel.api   # in backend/
+npm run dev:internal                                                               # in frontend/
 ```
-
-Internal dashboard, with the internal API from the previous section running:
-
-```bash
-cd frontend && npm run dev:internal            # http://127.0.0.1:5173
-```
-
-Checks (from `frontend/`):
-
-```bash
-npm run lint && npm run typecheck && npm test  # unit tests, no server needed
-npx playwright install chromium                # once
-npm run e2e                                    # browser tests; starts the demo by itself
-DEMO_READ_ONLY=1 npm run e2e                   # the same with decisions switched off
-```
-
-### How research works
-
-1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
-2. **Map** (1 credit) lists the site's URLs; a fresh cached map is reused for free.
-3. **Page selection** is a deterministic, explained ranking: home, about/mission,
-   programs, impact/annual reports, funding, partners, membership, events. Login, legal,
-   translated, PDF, off-site and filter pages are excluded, and each page type is capped for
-   diversity. Selecting *k* pages always returns the first *k* of a larger selection, so a
-   later, deeper run reuses earlier pages from the cache.
-4. **Scrape** (1 credit/page) stores markdown snapshots keyed by content hash. Unchanged
-   content only updates `last_seen_at`; changed content adds a version (history kept).
-5. **Embeddings** (`text-embedding-3-small`) are computed from public page text only and
-   cached by chunk hash, so unchanged text is never paid for twice.
-6. **Hybrid ranking** adds the cosine similarity to DMVMA's *public website* as one more
-   criterion on top of the frozen rules. It is provisional until human labels exist.
-
-Every request goes through `BudgetGuard` (caps checked before sending), retries are bounded
-with exponential backoff and `Retry-After`, at most 2 requests run concurrently, and an
-interrupted run resumes from what is already stored without paying twice.
-
-### How ranking works
-
-Each organization is scored 0–3 on mission alignment, audience overlap, geographic
-relevance, program overlap, operating model and scale. A criterion with no evidence is
-**unknown**, never 0. The ranking score is a weighted mean over the known criteria, pulled
-toward a prior when evidence coverage is low. Tiers (core peer, strategic benchmark,
-capability analog, potential partner, commercial platform, low relevance) are assigned by
-separate, explicit rules. Prior analyst labels are never used as features, so evaluation
-against human labels stays honest.
 
 ## Data handling
 
-- `data/` holds DMVMA's confidential source files. They are read-only inputs and are
-  never committed.
-- `private/` holds confidential derived files (profile, labels, review sheets, caches).
-  It is never committed.
-- By default only public information (organization names, public URLs, public web pages)
-  is sent to external services. Internal text needs explicit authorization
+- `data/` (confidential source files) and `private/` (everything derived from them) are never
+  committed, never copied into a container image, and never read by the demo.
+- The application sends only public information to outside services: organization names, public
+  addresses and public web pages. Internal text needs explicit authorization
   (`ALLOW_INTERNAL_TEXT_TO_OPENAI`).
-- The rule above covers the application. Development was not free of external model exposure:
-  an AI coding assistant (Claude Code) was used to build it, and private project inputs,
-  including the baseline and profile, were accessed by it. It also drafted the private
-  recommendation wording. No further confidential text should be shared with it unless the
-  organization authorizes that.
+- That rule covers the application. Development was not free of external model exposure: an AI
+  coding assistant (Claude Code) was used to build it, and it accessed private project inputs,
+  including the baseline and profile. It also drafted the private recommendation wording. No
+  further confidential text should be shared with it unless the organization authorizes that.
+
+## Known limitations
+
+- **Evidence is what organizations say about themselves.** Nothing shows that a program works, so
+  confidence is never high.
+- **The research is a sample:** five organizations studied in depth, up to 10 pages each, no PDF
+  files. Four of the eight topics have too little evidence to compare.
+- **The relevance ranking has not been measured.** That needs labels from an independent person.
+  The comparison by text similarity adds nothing yet and is not used for the ranking.
+- **Feasibility and effort ratings are one person's judgement**, shown with their reasons.
+- **Internal use is limited to one computer.** Colleagues cannot sign in from theirs.
+- **Accounts are managed on the command line or through the API.** The dashboard has no page for it.
+- **Accessibility was checked by software only,** not with people who use assistive technology.
+- **The free demo sleeps** when nobody uses it. The first visit takes about a minute.
+
+## Possible next steps
+
+1. An independent person labels the prepared sample, so the ranking can be measured.
+2. More findings reviewed in the four thin topics; PDF annual reports read.
+3. A correction workflow for findings that are right but carry a wrong detail.
+4. Scheduled checks for changed web pages, inside the same spending limits.
+5. A page for managing accounts, and a hosting decision if several people need access.
+6. Usability sessions with DMVMA leadership.
 
 ## Repository layout
 
 ```
-backend/dmvma_intel/   pipeline + API code (flat modules)
-backend/alembic/       database migrations
-backend/tests/         synthetic-fixture tests
-config/settings.toml   budget caps, models, pricing (no secrets)
-config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
-config/extraction.toml Phase 4 prompts/schema versions, Stage A rules, judge batching, run caps
-config/benchmark.toml  Phase 5 tag rules, practice vocabulary, thresholds, scoring weights
-frontend/              dashboard (src/), browser tests (e2e/)
-scripts/               local demo launcher
-docs/                  architecture, API schema, roadmap, data dictionary
+backend/dmvma_intel/   pipeline and API          backend/alembic/   database migrations
+backend/tests/         tests, invented data      config/            limits, models, rules (no secrets)
+frontend/src/, e2e/    dashboard, browser tests  docker/            images and web server settings
+scripts/               local demo, build check   docs/              documentation
+docker-compose.yml     internal environment      docker-compose.demo.yml, render.yaml   demo
 ```

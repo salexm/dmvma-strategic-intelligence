@@ -12,7 +12,7 @@ results report, and a stop for review.
 | 5 | Benchmark + recommendations | 5 h | ✅ Code done (2026-12-23); 9 draft recommendations still await human approval | D: not needed (no paid API call) |
 | 6A–6B | Roles, sign-in, demo data; API and security tests | — | ✅ Done, approved (2026-12-23) | Real database migration: executed |
 | 6C–6D | Dashboard (6 pages) | — | ✅ Done, approved (2026-12-23) | — |
-| 6E | End-to-end tests, Docker, CI, deployment files | — | Not started | E: demo deployment |
+| 6E | Docker, CI, deployment files, guides, final checks | — | Built and tested (2026-12-23); at review Stop 3 | E: demo deployment, not approved yet |
 | M2 | Basic automated monitoring | 6–8 h | After MVP | GitHub secrets + schedule |
 
 Phase 6 now covers the former phases 6–9 (API, frontend, security, deployment).
@@ -452,6 +452,21 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Found and fixed by these checks:** tables that the keyboard could not scroll, focus lost after
   closing the evidence panel, links too small to tap, and missing headings on "not found" pages.
 
+## Phase 6 results, step 6E (2026-12-23)
+
+- **Containers:** the internal environment and the demo each start with one command. The internal
+  one was tested with a throwaway database, sign-in server and accounts, not with real data.
+- **Demo hosting:** `render.yaml` matches Render's published schema. The seed was tested on
+  Supabase's PostgreSQL image with a login that is not a superuser. **Nothing is deployed.**
+- **Found and fixed on the way:** the database driver did not verify certificates; Supabase's
+  default rights would have opened two tables and five functions to its web roles; a forgotten
+  password could not be replaced (`local_setup set-password`).
+- **CI:** five jobs (backend, frontend, browser, containers, secrets). The new jobs have run locally,
+  mostly in clean Linux containers, but not on GitHub yet.
+- **Documents:** pipeline, security, deployment, and a guide for leadership.
+- **Tests:** 537 backend, 46 frontend unit and 54 browser tests. Of the browser tests, 48 ran
+  against the read-only demo containers, and 52 with decisions on.
+
 ### Phase 6 limitations
 
 - The internal API works on one computer only, by design.
@@ -475,5 +490,5 @@ Organization-specific details are kept in `private/HANDOVER.md` and
    - The finding whose stored metric is unrelated to its claim stays pending by owner decision.
    - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
      the deferred Phase 3 refreshes.
-4. Phase 6: the real database is at head `5b1f0c7e9a42`. 6C–6D are done.
-   Continue with 6E (Docker, CI, deployment files, guides) and stop for review at Stop 3.
+4. Phase 6: the real database is at head `5b1f0c7e9a42`. 6E is built and waits for the owner's
+   review at Stop 3. Deploying the demo needs its own approval ([deployment.md](deployment.md)).

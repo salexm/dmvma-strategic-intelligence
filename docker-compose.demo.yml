@@ -1,0 +1,70 @@
+# PUBLIC DEMO, on this computer: invented data only, thrown away when it stops. It mounts no
+# folder, reads no env file and has its own network, so it cannot see the internal environment.
+#
+#   docker compose -f docker-compose.demo.yml up --build --wait     http://127.0.0.1:5174
+#   docker compose -f docker-compose.demo.yml down
+#
+# Visitors can look but not decide. DEMO_ALLOW_REVIEWS=true switches decisions on.
+name: strategic-intelligence-demo
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:   # reachable only inside this network; the data is invented
+      POSTGRES_USER: demo_owner
+      POSTGRES_PASSWORD: demo-owner-local-only
+      POSTGRES_DB: demo
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U demo_owner -d demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  seed:
+    <<: *hardened
+    image: strategic-intelligence-demo-api
+    build: &api_build
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ["python", "-m", "dmvma_intel.demo_seed"]
+    healthcheck: { disable: true }
+    environment:
+      DEMO_OWNER_DATABASE_URL: postgresql+pg8000://demo_owner:demo-owner-local-only@db:5432/demo
+      DEMO_API_PASSWORD: demo-api-local-only
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *hardened
+    image: strategic-intelligence-demo-api
+    build: *api_build
+    environment:
+      API_MODE: demo
+      API_PORT: "8001"
+      API_DATABASE_URL: postgresql+pg8000://dmvma_demo_api:demo-api-local-only@db:5432/demo
+      API_CORS_ORIGINS: '["http://127.0.0.1:5174"]'
+      API_DEMO_ALLOW_REVIEWS: "${DEMO_ALLOW_REVIEWS:-false}"
+      API_DEMO_REQUESTS_PER_MINUTE: "${DEMO_REQUESTS_PER_MINUTE:-120}"
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  web:
+    <<: *hardened
+    image: strategic-intelligence-demo-web
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args: { MODE: demo }
+    ports:
+      - "127.0.0.1:5174:5170"
+    depends_on:
+      api: { condition: service_healthy }
