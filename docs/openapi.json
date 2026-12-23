@@ -835,12 +835,18 @@
       ],
       "title": "Mode",
       "type": "string"
+     },
+     "reviews_enabled": {
+      "description": "False in a read-only demo",
+      "title": "Reviews Enabled",
+      "type": "boolean"
      }
     },
     "required": [
      "mode",
      "demo_notice",
-     "demo_reset_minutes"
+     "demo_reset_minutes",
+     "reviews_enabled"
     ],
     "title": "Meta",
     "type": "object"
@@ -1316,6 +1322,14 @@
    },
    "OrganizationStats": {
     "properties": {
+     "by_research_status": {
+      "description": "Every status, including zeros",
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      },
+      "title": "By Research Status",
+      "type": "array"
+     },
      "by_tier": {
       "items": {
        "$ref": "#/components/schemas/Count"
@@ -1345,7 +1359,8 @@
      "shortlisted",
      "with_pages",
      "with_findings",
-     "by_tier"
+     "by_tier",
+     "by_research_status"
     ],
     "title": "OrganizationStats",
     "type": "object"
@@ -4623,15 +4638,23 @@
        "anyOf": [
         {
          "items": {
-          "enum": [
-           "core_peer",
-           "strategic_benchmark",
-           "capability_analog",
-           "potential_partner",
-           "commercial_platform",
-           "low_relevance"
-          ],
-          "type": "string"
+          "anyOf": [
+           {
+            "enum": [
+             "core_peer",
+             "strategic_benchmark",
+             "capability_analog",
+             "potential_partner",
+             "commercial_platform",
+             "low_relevance"
+            ],
+            "type": "string"
+           },
+           {
+            "const": "unclassified",
+            "type": "string"
+           }
+          ]
          },
          "type": "array"
         },

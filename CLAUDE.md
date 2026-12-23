@@ -74,7 +74,7 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
     affects results, and never loosen a rule to improve a specific recommendation's rank.
   Decisions that name specific organizations live only in private files.
 - **Phase 6 (API, dashboard, demo; approved in steps):** 6A–6B are done and approved. 6C–6D
-  (dashboard) are approved up to Stop 2; 6E needs approval.
+  (dashboard) are done and approved. 6E is approved up to Stop 3 (no commit or deployment).
   - Real database is at `5b1f0c7e9a42`, marked `internal`, with local sign-in set up
     (`private/local/`). Any later migration of it needs a fresh verified backup and approval.
   - Build, test and screenshot the frontend with demo data only.
@@ -130,6 +130,9 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   `config/extraction.toml`: Phase 4 prompt/schema/text versions, Stage A rules, injection
   patterns, judge batching, LLM run caps.
   `config/benchmark.toml`: Phase 5 tag rules, practice vocabulary, thresholds, weights.
+- `frontend/`: `src/{api,session,lib,components,pages,test}`, `e2e/` (Playwright, demo only). All
+  reader-facing words for stored values live in `src/lib/labels.ts`. `scripts/demo_local.py` runs
+  the demo API from a copy of the code.
 - `private/` (gitignored) holds confidential derived files: DMVMA profile, labels, reports,
   review CSVs, caches, handover. Test fixtures must be invented from scratch.
 
@@ -175,4 +178,7 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   recommend-review-import FILE | strategy-report [--final]`. Reports go to
   `private/reports/phase5/`.
 - API schema for the frontend: `../.venv/Scripts/python -m dmvma_intel.api --schema` after any
-  route or model change (a test fails if `docs/openapi.json` is outdated).
+  route or model change (a test fails if `docs/openapi.json` is outdated), then `npm run gen:api`.
+- Dashboard (from `frontend/`): `npm run dev` (demo) | `dev:internal` | `lint` | `typecheck` |
+  `test` | `e2e` (`DEMO_READ_ONLY=1` for the read-only demo, `SCREENSHOTS=dir` for screenshots).
+  npm on this machine needs `NODE_OPTIONS=--use-system-ca`.

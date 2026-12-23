@@ -87,4 +87,13 @@ def require(role: str) -> Callable[[Context], Context]:
 
 Viewer = Annotated[Context, Depends(require("viewer"))]
 Reviewer = Annotated[Context, Depends(require("reviewer"))]
+
+
+def _decider(ctx: Reviewer, request: Request) -> Context:
+    if ctx.demo and not request.app.state.settings.demo_allow_reviews:
+        raise ApiError(403, "read_only", "This demo is read-only")
+    return ctx
+
+
+Decider = Annotated[Context, Depends(_decider)]  # a reviewer, where reviews are switched on
 Admin = Annotated[Context, Depends(require("admin"))]

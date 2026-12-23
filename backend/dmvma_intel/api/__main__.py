@@ -24,7 +24,7 @@ def main() -> None:
     configure_logging(settings.log_level)
     app = create_app(settings)
     # Internal mode listens on this computer only. A demo runs inside a container.
-    host = "127.0.0.1" if settings.mode == "internal" else "0.0.0.0"  # noqa: S104
+    host = "127.0.0.1" if settings.mode == "internal" else settings.host or "0.0.0.0"
     uvicorn.run(app, host=host, port=settings.port, access_log=False, log_config=None,
                 server_header=False, proxy_headers=False)
 

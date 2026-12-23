@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-ink: #17202c;
+  --color-muted: #586373;
+  --color-line: #e3e6eb;
+  --color-line-strong: #868e9a;
+  --color-nav: #10233f;
+  --color-accent: #1b64be;
+  --color-accent-strong: #0f4a96;
+  --color-accent-soft: #eaf2fc;
+  /* Ordered steps of one hue, checked with the palette validator. */
+  --color-level-1: #84b9f3;
+  --color-level-2: #519ced;
+  --color-level-3: #2370cd;
+  --color-level-4: #0f4a96;
+  --color-idle: #eceef1;
+  /* Status: always shown with an icon and a word. */
+  --color-good: #006c10;
+  --color-good-soft: #e8f6ea;
+  --color-warn: #7d5200;
+  --color-warn-soft: #fff5dc;
+  --color-bad: #b32425;
+  --color-bad-soft: #fdecec;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-canvas text-ink text-[15px] leading-relaxed antialiased;
+  }
+  :focus-visible {
+    @apply outline-accent outline-2 outline-offset-2;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+    }
+  }
+}

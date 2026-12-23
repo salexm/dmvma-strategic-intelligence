@@ -5,7 +5,7 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phases 1–5 built; Phase 6 in progress (the API is done, the dashboard is next). The Phase 5 recommendations are drafts awaiting human review:
+> **Status:** Phases 1–5 built; Phase 6 in progress (API and dashboard are built; deployment is next). The Phase 5 recommendations are drafts awaiting human review:
 > - ingestion and explainable ranking;
 > - automated web research and a provisional hybrid ranking (the rule-based ranking stays
 >   operational);
@@ -31,7 +31,7 @@ triggers paid API calls. Details: [docs/architecture.md](docs/architecture.md).
 
 ## Local setup (Windows, Git Bash)
 
-Prerequisites: Python 3.12, Docker Desktop (running).
+Prerequisites: Python 3.12, Docker Desktop (running); Node 22 or newer for the dashboard.
 
 ```bash
 cp .env.example .env              # then fill in values locally; never commit .env
@@ -153,6 +153,33 @@ Demo data goes only into an empty database, or one already marked as a demo:
 DEMO_OWNER_DATABASE_URL=... DEMO_API_PASSWORD=... ../.venv/Scripts/python -m dmvma_intel.demo_seed
 ```
 
+### Dashboard (Phase 6)
+
+React and TypeScript. Six pages: overview, organizations, benchmarking, recommendations, and for
+reviewers evidence review and research operations.
+
+Try the demo (invented data, two terminals):
+
+```bash
+.venv/Scripts/python scripts/demo_local.py     # throwaway database + API; add --reviews to allow decisions
+cd frontend && npm install && npm run dev      # http://127.0.0.1:5174
+```
+
+Internal dashboard, with the internal API from the previous section running:
+
+```bash
+cd frontend && npm run dev:internal            # http://127.0.0.1:5173
+```
+
+Checks (from `frontend/`):
+
+```bash
+npm run lint && npm run typecheck && npm test  # unit tests, no server needed
+npx playwright install chromium                # once
+npm run e2e                                    # browser tests; starts the demo by itself
+DEMO_READ_ONLY=1 npm run e2e                   # the same with decisions switched off
+```
+
 ### How research works
 
 1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
@@ -208,5 +235,7 @@ config/settings.toml   budget caps, models, pricing (no secrets)
 config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
 config/extraction.toml Phase 4 prompts/schema versions, Stage A rules, judge batching, run caps
 config/benchmark.toml  Phase 5 tag rules, practice vocabulary, thresholds, scoring weights
+frontend/              dashboard (src/), browser tests (e2e/)
+scripts/               local demo launcher
 docs/                  architecture, API schema, roadmap, data dictionary
 ```

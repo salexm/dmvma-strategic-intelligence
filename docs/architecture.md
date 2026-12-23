@@ -97,6 +97,28 @@ browser ─► API (loopback only in internal mode)
 - **The sign-in server has its own database and login.** The API login cannot open it, and the
   API holds only a link to the public keys.
 
+### Dashboard
+
+- **Two builds, not one with a switch.** The demo build contains no internal sign-in code, and the
+  internal build refuses any address outside this computer. Each build stops if the API reports
+  the other mode.
+- **The dashboard decides what to show, the API what is allowed.** Hidden menu items are a
+  convenience; every request is checked again.
+- **Research status and relevance are separate everywhere.** Status is a badge (not researched, not
+  enough evidence yet, reviewed evidence, ...). Relevance is plain text. The benchmark page lists who
+  is missing and why, so a gap never looks like a low rating.
+- **Unknown is written out**, never drawn as an empty bar or zero.
+- **Filters live in the address**, so views can be bookmarked and "Back" works. Unknown values in an
+  address are ignored.
+- **Types come from `docs/openapi.json`** (`npm run gen:api`), so an API change that breaks the
+  dashboard fails the type check.
+- **Untrusted text is only ever text.** Raw HTML is banned by lint, only http(s) links are
+  clickable, and a content security policy limits where the page can send data.
+- **Demo decisions are off by default**, enforced by the API (`API_DEMO_ALLOW_REVIEWS`).
+- **Sessions last for one browser tab.** Closing it signs out.
+- **Accessibility** is checked with axe (WCAG 2.2 AA rules) on every page, on desktop and phone
+  sizes. Automated checks do not replace a test with real users.
+
 ## Phase 5: benchmarking and recommendations
 
 Deterministic code that makes no LLM or network calls when it runs. The private wording it uses

@@ -17,6 +17,7 @@ Area = Literal["artist_access_development", "funding_resilience", "local_promoti
                "partnerships", "volunteer_sustainability"]
 Tier = Literal["core_peer", "strategic_benchmark", "capability_analog", "potential_partner",
                "commercial_platform", "low_relevance"]
+TierFilter = Tier | Literal["unclassified"]
 GeoScope = Literal["dmv", "us_regional", "national", "international", "unknown"]
 Level = Literal["low", "medium", "high"]
 ReviewStatus = Literal["pending", "approved", "rejected"]
@@ -44,6 +45,7 @@ class Meta(BaseModel):
     mode: Literal["internal", "demo"]
     demo_notice: str | None
     demo_reset_minutes: int | None
+    reviews_enabled: bool = Field(description="False in a read-only demo")
 
 
 class Me(BaseModel):
@@ -461,6 +463,7 @@ class OrganizationStats(BaseModel):
     with_pages: int
     with_findings: int
     by_tier: list[Count]
+    by_research_status: list[Count] = Field(description="Every status, including zeros")
 
 
 class EvidenceStats(BaseModel):

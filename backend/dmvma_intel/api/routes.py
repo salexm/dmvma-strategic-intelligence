@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from dmvma_intel.api import admin_data, evidence_data, recommendation_data, research_data
 from dmvma_intel.api import schemas as out
-from dmvma_intel.api.deps import Admin, Reviewer, Viewer
+from dmvma_intel.api.deps import Admin, Decider, Reviewer, Viewer
 from dmvma_intel.api.errors import ErrorResponse
 from dmvma_intel.api.methodology import describe
 
@@ -62,7 +62,8 @@ def meta(request: Request) -> out.Meta:
         mode=settings.mode,
         demo_notice="Demonstration only. Every organization, finding, number and recommendation "
                     "here is invented." if demo else None,
-        demo_reset_minutes=settings.demo_reset_minutes if demo else None)
+        demo_reset_minutes=settings.demo_reset_minutes if demo else None,
+        reviews_enabled=not demo or settings.demo_allow_reviews)
 
 
 @api.get("/me", tags=["Service"])
@@ -82,7 +83,7 @@ def overview(ctx: Viewer) -> out.Overview:
 @api.get("/organizations", tags=["Organizations"])
 def organizations(
     ctx: Viewer, q: Search = None,
-    tier: Annotated[list[out.Tier] | None, Query()] = None,
+    tier: Annotated[list[out.TierFilter] | None, Query()] = None,
     geo_scope: Annotated[list[out.GeoScope] | None, Query()] = None,
     research_status: Annotated[list[out.ResearchStatus] | None, Query()] = None,
     shortlisted: bool | None = None, sort: research_data.SortKey = "rank",
@@ -175,7 +176,7 @@ def review_finding(ctx: Reviewer, finding_id: PathId) -> out.ReviewFinding:
 
 
 @api.post("/review/findings/{finding_id}/decision", tags=["Review"], responses=CONFLICT)
-def decide_finding(ctx: Reviewer, finding_id: PathId,
+def decide_finding(ctx: Decider, finding_id: PathId,
                    body: out.FindingDecision) -> out.FindingDecisionResult:
     """Approve or reject one finding under your own name. The history is append-only."""
     return evidence_data.decide(ctx, finding_id, body)
@@ -184,7 +185,7 @@ def decide_finding(ctx: Reviewer, finding_id: PathId,
 @api.post("/review/recommendations/{recommendation_id}/decision", tags=["Review"],
           responses=CONFLICT)
 def decide_recommendation(
-    ctx: Reviewer, recommendation_id: PathId, body: out.RecommendationDecision,
+    ctx: Decider, recommendation_id: PathId, body: out.RecommendationDecision,
 ) -> out.RecommendationDecisionResult:
     """Accept or reject a recommendation as advice. Not an implementation decision."""
     return recommendation_data.decide(ctx, recommendation_id, body)

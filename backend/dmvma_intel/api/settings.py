@@ -32,6 +32,7 @@ class ApiSettings(BaseSettings):
 
     mode: Literal["internal", "demo"]  # required: there is no default environment
     database_url: SecretStr
+    host: str | None = None  # internal mode always uses 127.0.0.1
     port: int = Field(default=8000, ge=1, le=65535)
     cors_origins: list[str] = Field(default_factory=list)
     allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost"])
@@ -43,6 +44,8 @@ class ApiSettings(BaseSettings):
     auth_audience: str = "authenticated"
 
     # Demo mode: shared synthetic data goes back to its baseline this often.
+    # Read-only unless switched on: visitors can look at the review pages but not decide.
+    demo_allow_reviews: bool = False
     demo_reset_minutes: int = Field(default=30, ge=1, le=1440)
     demo_requests_per_minute: int = Field(default=120, ge=1)
 

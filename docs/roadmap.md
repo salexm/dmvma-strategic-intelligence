@@ -11,7 +11,7 @@ results report, and a stop for review.
 | 4 | Extraction + verification | 6 h | ✅ Done (2026-12-20): C1 + C2 run ($0.69); 35 findings human-approved | C1 extraction, C2 AI assessment: executed |
 | 5 | Benchmark + recommendations | 5 h | ✅ Code done (2026-12-23); 9 draft recommendations still await human approval | D: not needed (no paid API call) |
 | 6A–6B | Roles, sign-in, demo data; API and security tests | — | ✅ Done, approved (2026-12-23) | Real database migration: executed |
-| 6C–6D | Dashboard (6 pages) | — | In progress | — |
+| 6C–6D | Dashboard (6 pages) | — | ✅ Done, approved (2026-12-23) | — |
 | 6E | End-to-end tests, Docker, CI, deployment files | — | Not started | E: demo deployment |
 | M2 | Basic automated monitoring | 6–8 h | After MVP | GitHub secrets + schedule |
 
@@ -440,9 +440,23 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Real database migrated** after the owner's approval and a check that the backup equals live
   data. No existing row changed. Local sign-in is set up and listens on this computer only.
 
+## Phase 6 results, steps 6C–6D (2026-12-23)
+
+- **Dashboard:** six pages, a demo build and an internal build. Built, tested and photographed with
+  invented data only.
+- **API additions:** a filter for organizations without a relevance rating, counts per research
+  status, and a switch for demo decisions that is off by default.
+- **Tests:** 527 backend, 46 frontend unit, and 54 browser tests on desktop and phone sizes. Of the
+  browser tests, 52 ran with demo decisions on and the 2 read-only ones with decisions off.
+- **Sign-in in a real browser:** checked against a throwaway sign-in server and an empty database.
+- **Found and fixed by these checks:** tables that the keyboard could not scroll, focus lost after
+  closing the evidence panel, links too small to tap, and missing headings on "not found" pages.
+
 ### Phase 6 limitations
 
 - The internal API works on one computer only, by design.
+- Access is managed on the command line or through the API; the dashboard has no page for it.
+- The internal dashboard has not been tried with the real data yet. That is left to the owner.
 - The demo rate limit trusts a forwarded address, which can be faked. A shared ceiling for all
   visitors limits the effect.
 - Demo visitors see each other's changes until the next reset.
@@ -461,5 +475,5 @@ Organization-specific details are kept in `private/HANDOVER.md` and
    - The finding whose stored metric is unrelated to its claim stays pending by owner decision.
    - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
      the deferred Phase 3 refreshes.
-4. Phase 6: the real database is at head `5b1f0c7e9a42`. Continue with 6C–6D (dashboard, demo
-   data only) and stop for review at Stop 2.
+4. Phase 6: the real database is at head `5b1f0c7e9a42`. 6C–6D are done.
+   Continue with 6E (Docker, CI, deployment files, guides) and stop for review at Stop 3.

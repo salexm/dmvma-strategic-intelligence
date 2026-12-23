@@ -47,3 +47,7 @@ build/
 # Local editor / agent settings
 .claude/settings.local.json
 supabase/.temp/
+
+# Browser test output
+test-results/
+playwright-report/

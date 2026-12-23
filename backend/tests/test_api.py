@@ -128,7 +128,7 @@ def test_every_route_enforces_its_role(api: Api) -> None:
 def test_public_routes_reveal_nothing(api: Api) -> None:
     assert api.ok("/health", as_=None) == api.ok("/ready", as_=None) == {"status": "ok"}
     assert api.ok("/meta", as_=None) == {"mode": "internal", "demo_notice": None,
-                                         "demo_reset_minutes": None}
+                                         "demo_reset_minutes": None, "reviews_enabled": True}
 
 
 def test_role_changes_apply_to_tokens_already_issued(db, api: Api) -> None:
@@ -279,6 +279,10 @@ def test_unknown_stays_unknown(api: Api, ids) -> None:
     assert (hill["tier"], hill["rank"], hill["relevance_score"], hill["last_seen"],
             hill["website"], hill["research_status"]) == (None, None, None, None, None,
                                                           "not_researched")
+    statuses = {c["value"]: c["count"] for c in
+                api.ok("/overview")["organizations"]["by_research_status"]}
+    assert statuses == {"reviewed": 2, "awaiting_review": 0, "pages_collected": 0,
+                        "manual_research": 0, "not_researched": 1}
     assert "research gap" in api.ok(f"/organizations/{hill['id']}")["notes"][0]
 
 
@@ -325,6 +329,7 @@ def test_organizations_filter_sort_and_page(api: Api, many) -> None:
     assert api.ok("/organizations", params={"tier": ["core_peer", "potential_partner"],
                                             "geo_scope": "dmv"})["total"] == 10
     assert api.ok("/organizations", params={"shortlisted": True})["total"] == 5
+    assert api.ok("/organizations", params={"tier": "unclassified"})["total"] == 10
     assert names(q="choir 07") == ["Invented Choir 07"]
     assert names(q="%") == names(q="_") == names(q="100%_") == ["Invented Choir 07"]
     assert names(q="' OR 1=1 --") == [] and names(q="Own Network") == []

@@ -86,6 +86,7 @@ def demo(demo_url, owner, tmp_path, monkeypatch) -> Api:
     for name in guard.FORBIDDEN_IN_DEMO:
         monkeypatch.delenv(name, raising=False)
     settings = ApiSettings(_env_file=None, mode="demo", demo_requests_per_minute=10_000,
+                           demo_allow_reviews=True,
                            database_url=login_url(demo_url, DEMO_LOGIN, DEMO_PASSWORD))
     api = Api(create_app(settings, root=tmp_path), client=("203.0.113.9", 4000))
     yield api
@@ -182,6 +183,22 @@ def test_demo_resets_itself_when_someone_signs_in(demo: Api, owner) -> None:
     _session(demo, "viewer")
     restored = demo.ok(path, bearer=reviewer)
     assert restored["review_status"] == item["review_status"] and restored["history"] == []
+
+
+def test_demo_is_read_only_unless_reviews_are_switched_on(demo: Api, owner, tmp_path) -> None:
+    assert ApiSettings.model_fields["demo_allow_reviews"].default is False
+    settings = demo.app.state.settings.model_copy(update={"demo_allow_reviews": False})
+    api = Api(create_app(settings, root=tmp_path))
+    assert api.ok("/meta", as_=None)["reviews_enabled"] is False
+    bearer = _session(api, "reviewer")
+    item = api.ok("/review/findings", bearer=bearer)["items"][0]  # looking is still possible
+    refused = _reject(api, bearer, item)
+    assert (refused.status_code, code(refused)) == (403, "read_only")
+    rec = api.ok("/recommendations", bearer=bearer)[0]
+    assert code(api.post(f"/review/recommendations/{rec['id']}/decision", {
+        "decision": "reject", "content_hash": "0" * 64, "expected_status": "pending"},
+        bearer=bearer)) == "read_only"
+    api.app.state.engine.dispose()
 
 
 def test_demo_rate_limit(demo_url, tmp_path, monkeypatch, demo: Api) -> None:

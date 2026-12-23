@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.orm import Session
@@ -115,7 +115,7 @@ def organizations(ctx: Context, *, q: str | None, tiers: Sequence[str], geo: Seq
                             | func.array_to_string(Organization.aliases, "\n")
                             .icontains(q, autoescape=True))
     if tiers:
-        query = query.where(Organization.tier.in_(tiers))
+        query = query.where(func.coalesce(Organization.tier, "unclassified").in_(tiers))
     if geo:
         query = query.where(Organization.geo_scope.in_(geo))
     if research:
@@ -184,6 +184,8 @@ def overview(ctx: Context) -> out.Overview:
         func.count(), func.count().filter(Organization.is_shortlisted)).where(peers)).one()
     tiers = dict(session.execute(select(Organization.tier, func.count()).where(peers)
                                  .group_by(Organization.tier)).all())
+    status = _organization_query()[0].subquery().c.research_status
+    researched = dict(session.execute(select(status, func.count()).group_by(status)).all())
     with_pages, latest = session.execute(
         select(func.count(SourcePage.org_id.distinct()), func.max(ContentSnapshot.last_seen_at))
         .join(ContentSnapshot, ContentSnapshot.page_id == SourcePage.id)
@@ -210,7 +212,9 @@ def overview(ctx: Context) -> out.Overview:
             total=total, shortlisted=shortlisted, with_pages=with_pages,
             with_findings=len({o for o, *_ in counts}),
             by_tier=[out.Count(value=t, count=tiers[t]) for t in TIERS if tiers.get(t)]
-            + ([out.Count(value="unclassified", count=tiers[None])] if tiers.get(None) else [])),
+            + ([out.Count(value="unclassified", count=tiers[None])] if tiers.get(None) else []),
+            by_research_status=[out.Count(value=v, count=researched.get(v, 0))
+                                for v in get_args(out.ResearchStatus)]),
         evidence=out.EvidenceStats(
             collected=sum(by_status.values()), approved=by_status["approved"],
             rejected=by_status["rejected"], awaiting_review=by_status["pending"],
