@@ -1,4 +1,7 @@
-"""Phase 4 Stage C: human review through a private CSV round-trip.
+"""Phase 4 Stage C: human review of findings.
+
+Two entrances share the same rules (``approval_blocker``, ``record_decision``): the web app and
+a private CSV round-trip.
 
 Export -> a reviewer fills ``decision`` (approve | reject), ``reviewer`` and ``review_note``
 -> import. The import is all-or-nothing and only ever changes review fields:
@@ -21,6 +24,7 @@ import csv
 import hashlib
 import io
 import json
+import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -138,6 +142,32 @@ class ImportReport:
         return not self.errors
 
 
+def approval_blocker(finding: Finding) -> str | None:
+    """Why this finding may not be approved by anyone, or None."""
+    if not finding.stage_a_passed:
+        return "failed Stage A (excerpt not verified in the source); it cannot be approved"
+    if finding.evidence_state != "current":
+        return "has stale evidence; it cannot be approved"
+    return None
+
+
+def record_decision(session: Session, finding: Finding, decision: str, reviewer: str,
+                    note: str | None, now: datetime, *, source: str,
+                    reviewer_user_id: uuid.UUID | None = None) -> bool:
+    """Append to history, then mirror on the finding. False = same decision already on record."""
+    if (finding.review_status, finding.reviewed_by, finding.review_note) == (
+            decision, reviewer, note):
+        return False
+    session.add(FindingReview(finding_id=finding.id, decision=decision,
+                              previous_status=finding.review_status, reviewer=reviewer,
+                              note=note, content_hash=content_hash(finding),
+                              source_file=source[:300], reviewer_user_id=reviewer_user_id,
+                              reviewed_at=now))
+    finding.review_status, finding.reviewed_by = decision, reviewer
+    finding.review_note, finding.reviewed_at = note, now
+    return True
+
+
 def import_review_csv(session: Session, path: Path, now: datetime) -> ImportReport:
     """Validate the whole file first; apply nothing if any row is invalid."""
     report = ImportReport()
@@ -152,7 +182,7 @@ def import_review_csv(session: Session, path: Path, now: datetime) -> ImportRepo
         return report
     rows = list(reader)
     ids = Counter(r["finding_id"].strip() for r in rows)
-    planned: list[tuple[Finding, str, str, str | None, str]] = []
+    planned: list[tuple[Finding, str, str, str | None]] = []
     for n, row in enumerate(rows, start=2):  # line numbers as a spreadsheet shows them
         fid = row["finding_id"].strip()
         decision_raw = row["decision"].strip().lower()
@@ -191,30 +221,18 @@ def import_review_csv(session: Session, path: Path, now: datetime) -> ImportRepo
         if not reviewer:
             report.errors.append(f"line {n}: a decision requires a reviewer")
             continue
-        if decision == "approved" and not finding.stage_a_passed:
-            report.errors.append(f"line {n}: finding {fid} failed Stage A (excerpt not "
-                                 "verified in the source); it cannot be approved")
-            continue
-        if decision == "approved" and finding.evidence_state != "current":
-            report.errors.append(f"line {n}: finding {fid} has stale evidence; it cannot "
-                                 "be approved")
+        if decision == "approved" and (blocker := approval_blocker(finding)):
+            report.errors.append(f"line {n}: finding {fid} {blocker}")
             continue
         note = row["review_note"].strip() or None
-        planned.append((finding, decision, reviewer[:120], note, current_hash))
+        planned.append((finding, decision, reviewer[:120], note))
     if report.errors:
         return report
-    for finding, decision, reviewer, note, digest in planned:
-        if (finding.review_status, finding.reviewed_by, finding.review_note) == (
-                decision, reviewer, note):
+    for finding, decision, reviewer, note in planned:
+        if record_decision(session, finding, decision, reviewer, note, now, source=file_ref):
+            report.applied += 1
+        else:
             report.unchanged += 1
-            continue
-        session.add(FindingReview(finding_id=finding.id, decision=decision,
-                                  previous_status=finding.review_status, reviewer=reviewer,
-                                  note=note, content_hash=digest, source_file=file_ref[:300],
-                                  reviewed_at=now))
-        finding.review_status, finding.reviewed_by = decision, reviewer
-        finding.review_note, finding.reviewed_at = note, now
-        report.applied += 1
     session.flush()
     return report
 

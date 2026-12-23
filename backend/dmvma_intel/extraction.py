@@ -59,9 +59,10 @@ from dmvma_intel.models import (
     Organization,
     SourcePage,
 )
+from dmvma_intel.page_text import evidence_text
 from dmvma_intel.research import utcnow
 from dmvma_intel.retry import ProviderError, RetryPolicy, call_with_retries
-from dmvma_intel.semantic import chunk_text, clean_lines
+from dmvma_intel.semantic import chunk_text
 
 log = logging.getLogger(__name__)
 
@@ -103,24 +104,6 @@ class ExtractionResult(BaseModel):
 
 
 # --- Evidence text and chunking ------------------------------------------------------------------
-
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_PHONE = re.compile(r"(?<![\d$])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)")
-_MARKER = re.compile(r"<<<|>>>")
-
-
-def evidence_text(markdown: str) -> str:
-    """The exact text shown to the model AND used for excerpt matching (deterministic from
-    the stored snapshot, so offsets are reproducible). Personal-data minimisation: a line
-    that carried an email address or phone number is a contact line (often naming staff) and
-    is dropped; any remaining contact detail is redacted."""
-    lines = [line for line in clean_lines(markdown)
-             if not (_EMAIL.search(line) or _PHONE.search(line))]
-    text = "\n".join(lines)
-    text = _EMAIL.sub("[email]", text)
-    text = _PHONE.sub("[phone]", text)
-    return _MARKER.sub(" ", text)  # page text can never forge our delimiters
-
 
 def chunks_for(text: str, max_chars: int) -> list[str]:
     return chunk_text(text, max_chars, 1.0) if text.strip() else []

@@ -106,7 +106,7 @@ Block = tuple[str, Any]
 _PROFILE_REF = re.compile(r"\s*\((?:[^()]*§[^()]*|scope note)\)")
 
 
-def _plain(text: str) -> str:
+def plain_text(text: str) -> str:
     """Drop internal document references such as "(§7)" that mean nothing to readers."""
     return _PROFILE_REF.sub("", text)
 
@@ -153,7 +153,7 @@ def _card(rec: Recommendation, orgs: list[str]) -> list[Block]:
     blocks += [
         ("p", rec.summary),
         ("h4", "Why it matters for DMVMA"), ("p", rec.relevance_to_dmvma),
-        ("ul", [f"{_plain(n['text'])} "
+        ("ul", [f"{plain_text(n['text'])} "
                 f"({STATUS_LABELS.get(n['status'], n['status']).lower()})"
                 for n in rec.dmvma_needs]),
         ("h4", "What DMVMA already has"), ("p", rec.dmvma_overlap_note),
@@ -253,7 +253,8 @@ def build_blocks(session: Session, bench: Benchmark, evidence: EvidenceSet,
         ("p", "Evidence describes how much approved information we have (limited, moderate or "
               "good). Confidence describes how safely it can be read; it is never high, because "
               "all sources are the organizations' own websites."),
-        ("h3", "DMVMA's documented constraints"), ("ul", [_plain(c) for c in bench.constraints]),
+        ("h3", "DMVMA's documented constraints"),
+        ("ul", [plain_text(c) for c in bench.constraints]),
 
         ("h2", "3. Opportunities in priority order"),
         ("table", (["#", "Recommendation", "Area", "Action", "Priority", "Confidence", "Effort",
@@ -335,7 +336,7 @@ _CITE = re.compile(r"\[#(\d+)\]")
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|])")
 
 
-def _safe_url(url: str | None) -> str | None:
+def safe_url(url: str | None) -> str | None:
     return url if url and re.match(r"https?://[^\s()<>\"']+$", url) else None
 
 
@@ -369,7 +370,7 @@ def render_markdown(blocks: Sequence[Block]) -> str:
         elif kind == "sources":
             rows = [f"| {c.finding_id} | {_md(c.org_name)} | {_md(c.statement)} | "
                     f"{_md(' '.join(c.caveats)) or '-'} | "
-                    + (f"[page]({c.url})" if _safe_url(c.url) else "-") + f" | {c.seen_on} |"
+                    + (f"[page]({c.url})" if safe_url(c.url) else "-") + f" | {c.seen_on} |"
                     for c in value]
             out.append("\n".join(["| No. | Organization | What it says | Note | Source | Seen |",
                                   "|---|---|---|---|---|---|", *rows]))
@@ -445,7 +446,7 @@ def render_html(blocks: Sequence[Block]) -> str:
                 f"</td><td>{html.escape(c.statement)}</td>"
                 f"<td>{html.escape(' '.join(c.caveats)) or '-'}</td><td>"
                 + (f'<a href="{html.escape(c.url or "")}" rel="noopener noreferrer">page</a>'
-                   if _safe_url(c.url) else "-") + f"</td><td>{c.seen_on}</td></tr>"
+                   if safe_url(c.url) else "-") + f"</td><td>{c.seen_on}</td></tr>"
                 for c in value)
             head = "".join(f'<th scope="col">{h}</th>' for h in (
                 "No.", "Organization", "What it says", "Note", "Source", "Seen on"))

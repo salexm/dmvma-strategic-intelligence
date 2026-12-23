@@ -17,12 +17,10 @@ Design principles:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import threading
 import time
-import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -58,6 +56,7 @@ from dmvma_intel.models import (
     UsageRecord,
 )
 from dmvma_intel.normalize import domain_of, is_social_url, normalize_name, normalize_url
+from dmvma_intel.page_text import content_hash, sha256_text
 from dmvma_intel.pages import PageChoice, Selection, select_pages, unsafe_reason
 from dmvma_intel.ranking import needs_dmvma_clarification
 from dmvma_intel.retry import ProviderError, RetryPolicy, call_with_retries
@@ -70,16 +69,6 @@ UNLIMITED = float("inf")
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
-
-
-def sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def content_hash(markdown: str) -> str:
-    """Hash of normalized content: Unicode NFC, LF newlines, no trailing whitespace."""
-    text = unicodedata.normalize("NFC", markdown).replace("\r\n", "\n").replace("\r", "\n")
-    return sha256_text("\n".join(line.rstrip() for line in text.split("\n")).strip())
 
 
 def links_hash(links: Sequence[MapLink]) -> str:

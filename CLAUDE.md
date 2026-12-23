@@ -38,7 +38,8 @@ Benchmarking is qualitative → never claim peers quantitatively outperform DMVM
 - Stop for user review at the end of every phase; report actual test results.
 
 ## Architecture (modular monolith)
-Pipeline (CLI / GitHub Actions only) → PostgreSQL → read-only FastAPI → React dashboard.
+Pipeline (CLI / GitHub Actions only) → PostgreSQL → FastAPI (read + human review) → React
+dashboard.
 Phase 3 data flow: robots → map (cached) → page selection → scrape (cached snapshots) →
 public-text embeddings (content-addressed cache) → rules-v2 + provisional hybrid ranking.
 Opening the dashboard must never trigger billable work.
@@ -58,7 +59,7 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   approved 35 findings (230 pending).** Never approve or edit findings or recommendations on
   the owner's behalf. Read `docs/roadmap.md` and `private/HANDOVER.md`.
 - **Phase 5 code is done (2026-12-23). The 9 recommendations are still drafts: code approval is
-  not recommendation approval.** Phase 6 has NOT started and needs explicit approval.
+  not recommendation approval.** See Phase 6 below.
   - The Phase 5 code makes no LLM calls, but Claude Code accessed the private baseline and
     profile and drafted the playbook wording. Never describe development as entirely local or
     free of external model exposure.
@@ -72,6 +73,19 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   - Methodology is `config/benchmark.toml` (`benchmark-v2`). Bump `version` on any change that
     affects results, and never loosen a rule to improve a specific recommendation's rank.
   Decisions that name specific organizations live only in private files.
+- **Phase 6 (API, dashboard, demo; approved in steps):** 6A–6B are done and approved. 6C–6D
+  (dashboard) are approved up to Stop 2; 6E needs approval.
+  - Real database is at `5b1f0c7e9a42`, marked `internal`, with local sign-in set up
+    (`private/local/`). Any later migration of it needs a fresh verified backup and approval.
+  - Build, test and screenshot the frontend with demo data only.
+  - Run Phase 6 tests against a throwaway server (`TEST_DATABASE_URL`): PostgreSQL roles are
+    server-wide.
+  - Owner decisions: local Supabase Auth; internal viewers may see published DMVMA reasoning; no
+    DMVMA column in the benchmark matrix; admins may review; internal API stays local-only.
+  - Every new route needs `Viewer`/`Reviewer`/`Admin` and an entry in the role test. Database rules
+    live in the migration; both layers must hold on their own.
+  - The demo holds invented data only and can never have an administrator. Never point demo tools
+    at real data, and never make the API import provider clients, the profile or the playbook.
 - **Phase 3 live research (2026-12-20):**
   - Run A: run 5, 79 Firecrawl credits, $0.00067 OpenAI.
   - Correction run: run 8, 7 credits, $0.000094.
@@ -107,7 +121,8 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   `normalize`, `ingest`, `profile`, `ranking`, `evaluation`, `cli`; Phase 3: `retry`,
   `firecrawl_client`, `openai_client`, `pages`, `robots`, `research`, `semantic`; Phase 4:
   `extraction`, `verification`, `consolidation`, `review`; Phase 5: `evidence`, `benchmark`,
-  `recommendations`, `report`; later `api/` (the only package that imports FastAPI).
+  `recommendations`, `report`; Phase 6: `page_text`, `dbsetup`, `local_setup`, `demo_seed` and
+  `api/` (the only package that imports FastAPI).
 - `config/settings.toml`: non-secret caps, models, pricing (verify prices before live runs).
   `config/ranking.toml`: weights and generic taxonomy (`rules-v2`, frozen).
   `config/research.toml`: page-selection vocabulary, cache TTLs, embedding/chunking, hybrid
@@ -159,3 +174,5 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
 - Strategy (offline): `... cli benchmark | recommend | recommend-review-export |
   recommend-review-import FILE | strategy-report [--final]`. Reports go to
   `private/reports/phase5/`.
+- API schema for the frontend: `../.venv/Scripts/python -m dmvma_intel.api --schema` after any
+  route or model change (a test fails if `docs/openapi.json` is outdated).

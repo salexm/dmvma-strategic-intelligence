@@ -1,0 +1,6055 @@
+{
+ "components": {
+  "schemas": {
+   "AffectedRecommendation": {
+    "properties": {
+     "recommendation_id": {
+      "title": "Recommendation Id",
+      "type": "integer"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "stale_reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Stale Reasons",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recommendation_id",
+     "title",
+     "review_status",
+     "stale_reasons"
+    ],
+    "title": "AffectedRecommendation",
+    "type": "object"
+   },
+   "AiAssessment": {
+    "properties": {
+     "area_fits": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Area Fits"
+     },
+     "evidence_id": {
+      "title": "Evidence Id",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "overstates": {
+      "title": "Overstates",
+      "type": "boolean"
+     },
+     "rationale": {
+      "title": "Rationale",
+      "type": "string"
+     },
+     "status_mismatch": {
+      "title": "Status Mismatch",
+      "type": "boolean"
+     },
+     "verdict": {
+      "enum": [
+       "supported",
+       "partial",
+       "unsupported",
+       "uncertain"
+      ],
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "evidence_id",
+     "model",
+     "verdict",
+     "overstates",
+     "status_mismatch",
+     "area_fits",
+     "rationale"
+    ],
+    "title": "AiAssessment",
+    "type": "object"
+   },
+   "AreaSummary": {
+    "properties": {
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "evidence_units": {
+      "title": "Evidence Units",
+      "type": "integer"
+     },
+     "in_focus": {
+      "title": "In Focus",
+      "type": "boolean"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "peers_with_evidence": {
+      "title": "Peers With Evidence",
+      "type": "integer"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "sufficient": {
+      "title": "Sufficient",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "area",
+     "label",
+     "in_focus",
+     "sufficient",
+     "peers_with_evidence",
+     "evidence_units",
+     "reason"
+    ],
+    "title": "AreaSummary",
+    "type": "object"
+   },
+   "Benchmark": {
+    "properties": {
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/AreaSummary"
+      },
+      "title": "Areas",
+      "type": "array"
+     },
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/CapabilityCell"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "method_version": {
+      "title": "Method Version",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "practices": {
+      "items": {
+       "$ref": "#/components/schemas/Practice"
+      },
+      "title": "Practices",
+      "type": "array"
+     }
+    },
+    "required": [
+     "method_version",
+     "areas",
+     "cells",
+     "practices",
+     "notes"
+    ],
+    "title": "Benchmark",
+    "type": "object"
+   },
+   "CapabilityCell": {
+    "properties": {
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "confidence": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confidence"
+     },
+     "coverage": {
+      "enum": [
+       "none",
+       "limited",
+       "moderate",
+       "good"
+      ],
+      "title": "Coverage",
+      "type": "string"
+     },
+     "evidence_units": {
+      "title": "Evidence Units",
+      "type": "integer"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "maturity": {
+      "anyOf": [
+       {
+        "enum": [
+         "single_practice",
+         "multiple_practices"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maturity"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "practices": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeSeen"
+      },
+      "title": "Practices",
+      "type": "array"
+     },
+     "rationale": {
+      "title": "Rationale",
+      "type": "string"
+     },
+     "source_pages": {
+      "title": "Source Pages",
+      "type": "integer"
+     },
+     "state": {
+      "enum": [
+       "observed",
+       "described",
+       "historical",
+       "unknown"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "unreviewed_findings": {
+      "title": "Unreviewed Findings",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "org_id",
+     "org_name",
+     "area",
+     "state",
+     "maturity",
+     "coverage",
+     "confidence",
+     "evidence_units",
+     "source_pages",
+     "unreviewed_findings",
+     "practices",
+     "caveats",
+     "finding_ids",
+     "rationale"
+    ],
+    "title": "CapabilityCell",
+    "type": "object"
+   },
+   "Citation": {
+    "properties": {
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "finding_id": {
+      "title": "Finding Id",
+      "type": "integer"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "seen_on": {
+      "format": "date",
+      "title": "Seen On",
+      "type": "string"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Url"
+     },
+     "statement": {
+      "title": "Statement",
+      "type": "string"
+     }
+    },
+    "required": [
+     "finding_id",
+     "org_id",
+     "org_name",
+     "statement",
+     "caveats",
+     "source_url",
+     "seen_on"
+    ],
+    "title": "Citation",
+    "type": "object"
+   },
+   "CitedBy": {
+    "properties": {
+     "recommendation_id": {
+      "title": "Recommendation Id",
+      "type": "integer"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recommendation_id",
+     "title",
+     "review_status"
+    ],
+    "title": "CitedBy",
+    "type": "object"
+   },
+   "Count": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "value",
+     "count"
+    ],
+    "title": "Count",
+    "type": "object"
+   },
+   "DemoSession": {
+    "properties": {
+     "access_token": {
+      "title": "Access Token",
+      "type": "string"
+     },
+     "expires_in": {
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "role": {
+      "enum": [
+       "viewer",
+       "reviewer"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "token_type": {
+      "const": "bearer",
+      "default": "bearer",
+      "title": "Token Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "access_token",
+     "expires_in",
+     "role"
+    ],
+    "title": "DemoSession",
+    "type": "object"
+   },
+   "DemoSessionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "role": {
+      "enum": [
+       "viewer",
+       "reviewer"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role"
+    ],
+    "title": "DemoSessionRequest",
+    "type": "object"
+   },
+   "ErrorBody": {
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "details": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Details",
+      "type": "array"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "title": "ErrorBody",
+    "type": "object"
+   },
+   "ErrorResponse": {
+    "properties": {
+     "error": {
+      "$ref": "#/components/schemas/ErrorBody"
+     },
+     "request_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request Id"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "title": "ErrorResponse",
+    "type": "object"
+   },
+   "EvidenceExcerpt": {
+    "properties": {
+     "context_after": {
+      "title": "Context After",
+      "type": "string"
+     },
+     "context_before": {
+      "title": "Context Before",
+      "type": "string"
+     },
+     "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "match_method": {
+      "title": "Match Method",
+      "type": "string"
+     },
+     "page_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Title"
+     },
+     "passed_text_check": {
+      "title": "Passed Text Check",
+      "type": "boolean"
+     },
+     "seen_on": {
+      "format": "date-time",
+      "title": "Seen On",
+      "type": "string"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Url"
+     }
+    },
+    "required": [
+     "id",
+     "excerpt",
+     "context_before",
+     "context_after",
+     "match_method",
+     "passed_text_check",
+     "source_url",
+     "page_title",
+     "seen_on"
+    ],
+    "title": "EvidenceExcerpt",
+    "type": "object"
+   },
+   "EvidenceStats": {
+    "properties": {
+     "approved": {
+      "title": "Approved",
+      "type": "integer"
+     },
+     "awaiting_review": {
+      "title": "Awaiting Review",
+      "type": "integer"
+     },
+     "collected": {
+      "title": "Collected",
+      "type": "integer"
+     },
+     "independent_facts": {
+      "title": "Independent Facts",
+      "type": "integer"
+     },
+     "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+     },
+     "usable": {
+      "description": "Approved findings that pass every evidence check",
+      "title": "Usable",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "collected",
+     "approved",
+     "rejected",
+     "awaiting_review",
+     "usable",
+     "independent_facts"
+    ],
+    "title": "EvidenceStats",
+    "type": "object"
+   },
+   "FindingDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "comment": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "minLength": 1,
+        "pattern": "^[^\\x00]*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     },
+     "content_hash": {
+      "description": "From the item you reviewed. If the content has changed since, the decision is refused.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "decision": {
+      "enum": [
+       "approve",
+       "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "expected_status": {
+      "description": "The review status you saw. If someone else decided first, yours is refused.",
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Expected Status",
+      "type": "string"
+     },
+     "qualifications": {
+      "items": {
+       "$ref": "#/components/schemas/Qualification"
+      },
+      "maxItems": 9,
+      "title": "Qualifications",
+      "type": "array"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "not_supported_by_source",
+         "outdated",
+         "duplicate",
+         "wrong_area",
+         "misleading",
+         "out_of_scope",
+         "other"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Required when rejecting",
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "decision",
+     "content_hash",
+     "expected_status"
+    ],
+    "title": "FindingDecision",
+    "type": "object"
+   },
+   "FindingDecisionResult": {
+    "properties": {
+     "affected_recommendations": {
+      "items": {
+       "$ref": "#/components/schemas/AffectedRecommendation"
+      },
+      "title": "Affected Recommendations",
+      "type": "array"
+     },
+     "applied": {
+      "description": "False if this exact decision was already on record",
+      "title": "Applied",
+      "type": "boolean"
+     },
+     "finding": {
+      "$ref": "#/components/schemas/ReviewFinding"
+     }
+    },
+    "required": [
+     "applied",
+     "finding",
+     "affected_recommendations"
+    ],
+    "title": "FindingDecisionResult",
+    "type": "object"
+   },
+   "Freshness": {
+    "properties": {
+     "fresh_days": {
+      "title": "Fresh Days",
+      "type": "number"
+     },
+     "organizations": {
+      "items": {
+       "$ref": "#/components/schemas/OrganizationFreshness"
+      },
+      "title": "Organizations",
+      "type": "array"
+     },
+     "stale_findings": {
+      "title": "Stale Findings",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "fresh_days",
+     "organizations",
+     "stale_findings"
+    ],
+    "title": "Freshness",
+    "type": "object"
+   },
+   "Health": {
+    "properties": {
+     "status": {
+      "const": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "Health",
+    "type": "object"
+   },
+   "Me": {
+    "properties": {
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "reviewer",
+       "viewer"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "user_id": {
+      "format": "uuid",
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "email",
+     "role"
+    ],
+    "title": "Me",
+    "type": "object"
+   },
+   "Meta": {
+    "properties": {
+     "demo_notice": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Demo Notice"
+     },
+     "demo_reset_minutes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Demo Reset Minutes"
+     },
+     "mode": {
+      "enum": [
+       "internal",
+       "demo"
+      ],
+      "title": "Mode",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mode",
+     "demo_notice",
+     "demo_reset_minutes"
+    ],
+    "title": "Meta",
+    "type": "object"
+   },
+   "Methodology": {
+    "properties": {
+     "area_minimum_facts": {
+      "title": "Area Minimum Facts",
+      "type": "integer"
+     },
+     "area_minimum_organizations": {
+      "title": "Area Minimum Organizations",
+      "type": "integer"
+     },
+     "confidence": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "title": "Confidence",
+      "type": "array"
+     },
+     "coverage": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "title": "Coverage",
+      "type": "array"
+     },
+     "maturity": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "title": "Maturity",
+      "type": "array"
+     },
+     "method_version": {
+      "title": "Method Version",
+      "type": "string"
+     },
+     "priority": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "title": "Priority",
+      "type": "array"
+     },
+     "priority_weights": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Priority Weights",
+      "type": "object"
+     },
+     "qualification_tags": {
+      "items": {
+       "$ref": "#/components/schemas/QualificationTag"
+      },
+      "title": "Qualification Tags",
+      "type": "array"
+     },
+     "states": {
+      "items": {
+       "$ref": "#/components/schemas/Term"
+      },
+      "title": "States",
+      "type": "array"
+     }
+    },
+    "required": [
+     "method_version",
+     "states",
+     "maturity",
+     "coverage",
+     "confidence",
+     "priority",
+     "priority_weights",
+     "area_minimum_organizations",
+     "area_minimum_facts",
+     "qualification_tags"
+    ],
+    "title": "Methodology",
+    "type": "object"
+   },
+   "Metric": {
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "self_reported": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Self Reported"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "title": "Metric",
+    "type": "object"
+   },
+   "Need": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "constraint",
+       "hypothesis",
+       "capability"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "kind",
+     "status"
+    ],
+    "title": "Need",
+    "type": "object"
+   },
+   "OrganizationFreshness": {
+    "properties": {
+     "fresh": {
+      "title": "Fresh",
+      "type": "boolean"
+     },
+     "latest_seen": {
+      "format": "date-time",
+      "title": "Latest Seen",
+      "type": "string"
+     },
+     "oldest_seen": {
+      "format": "date-time",
+      "title": "Oldest Seen",
+      "type": "string"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "pages": {
+      "title": "Pages",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "org_id",
+     "org_name",
+     "pages",
+     "oldest_seen",
+     "latest_seen",
+     "fresh"
+    ],
+    "title": "OrganizationFreshness",
+    "type": "object"
+   },
+   "OrganizationProfile": {
+    "properties": {
+     "aliases": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+     },
+     "audience": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audience"
+     },
+     "capabilities": {
+      "items": {
+       "$ref": "#/components/schemas/CapabilityCell"
+      },
+      "title": "Capabilities",
+      "type": "array"
+     },
+     "criteria": {
+      "items": {
+       "$ref": "#/components/schemas/RankingCriterion"
+      },
+      "title": "Criteria",
+      "type": "array"
+     },
+     "findings": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+     },
+     "findings_approved": {
+      "title": "Findings Approved",
+      "type": "integer"
+     },
+     "findings_collected": {
+      "title": "Findings Collected",
+      "type": "integer"
+     },
+     "geo_scope": {
+      "enum": [
+       "dmv",
+       "us_regional",
+       "national",
+       "international",
+       "unknown"
+      ],
+      "title": "Geo Scope",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "last_seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seen"
+     },
+     "location": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location"
+     },
+     "mission": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mission"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "operating_status": {
+      "enum": [
+       "active",
+       "historical",
+       "unverified",
+       "unknown"
+      ],
+      "title": "Operating Status",
+      "type": "string"
+     },
+     "org_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Org Type"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/SourcePageOut"
+      },
+      "title": "Pages",
+      "type": "array"
+     },
+     "pages_collected": {
+      "title": "Pages Collected",
+      "type": "integer"
+     },
+     "programs": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Programs"
+     },
+     "rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Relevance to DMVMA's model, not quality",
+      "title": "Rank"
+     },
+     "ranking_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ranking Version"
+     },
+     "relevance_coverage": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relevance Coverage"
+     },
+     "relevance_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relevance Score"
+     },
+     "research_status": {
+      "enum": [
+       "reviewed",
+       "awaiting_review",
+       "pages_collected",
+       "manual_research",
+       "not_researched"
+      ],
+      "title": "Research Status",
+      "type": "string"
+     },
+     "shortlisted": {
+      "title": "Shortlisted",
+      "type": "boolean"
+     },
+     "tier": {
+      "anyOf": [
+       {
+        "enum": [
+         "core_peer",
+         "strategic_benchmark",
+         "capability_analog",
+         "potential_partner",
+         "commercial_platform",
+         "low_relevance"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tier"
+     },
+     "tier_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tier Reason"
+     },
+     "website": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Website"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "website",
+     "location",
+     "geo_scope",
+     "org_type",
+     "tier",
+     "rank",
+     "relevance_score",
+     "relevance_coverage",
+     "shortlisted",
+     "operating_status",
+     "research_status",
+     "pages_collected",
+     "findings_collected",
+     "findings_approved",
+     "last_seen",
+     "aliases",
+     "mission",
+     "audience",
+     "programs",
+     "ranking_version",
+     "tier_reason",
+     "criteria",
+     "capabilities",
+     "findings",
+     "pages",
+     "notes"
+    ],
+    "title": "OrganizationProfile",
+    "type": "object"
+   },
+   "OrganizationStats": {
+    "properties": {
+     "by_tier": {
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      },
+      "title": "By Tier",
+      "type": "array"
+     },
+     "shortlisted": {
+      "title": "Shortlisted",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "with_findings": {
+      "title": "With Findings",
+      "type": "integer"
+     },
+     "with_pages": {
+      "title": "With Pages",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "shortlisted",
+     "with_pages",
+     "with_findings",
+     "by_tier"
+    ],
+    "title": "OrganizationStats",
+    "type": "object"
+   },
+   "OrganizationSummary": {
+    "properties": {
+     "findings_approved": {
+      "title": "Findings Approved",
+      "type": "integer"
+     },
+     "findings_collected": {
+      "title": "Findings Collected",
+      "type": "integer"
+     },
+     "geo_scope": {
+      "enum": [
+       "dmv",
+       "us_regional",
+       "national",
+       "international",
+       "unknown"
+      ],
+      "title": "Geo Scope",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "last_seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seen"
+     },
+     "location": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "operating_status": {
+      "enum": [
+       "active",
+       "historical",
+       "unverified",
+       "unknown"
+      ],
+      "title": "Operating Status",
+      "type": "string"
+     },
+     "org_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Org Type"
+     },
+     "pages_collected": {
+      "title": "Pages Collected",
+      "type": "integer"
+     },
+     "rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Relevance to DMVMA's model, not quality",
+      "title": "Rank"
+     },
+     "relevance_coverage": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relevance Coverage"
+     },
+     "relevance_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relevance Score"
+     },
+     "research_status": {
+      "enum": [
+       "reviewed",
+       "awaiting_review",
+       "pages_collected",
+       "manual_research",
+       "not_researched"
+      ],
+      "title": "Research Status",
+      "type": "string"
+     },
+     "shortlisted": {
+      "title": "Shortlisted",
+      "type": "boolean"
+     },
+     "tier": {
+      "anyOf": [
+       {
+        "enum": [
+         "core_peer",
+         "strategic_benchmark",
+         "capability_analog",
+         "potential_partner",
+         "commercial_platform",
+         "low_relevance"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tier"
+     },
+     "website": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Website"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "website",
+     "location",
+     "geo_scope",
+     "org_type",
+     "tier",
+     "rank",
+     "relevance_score",
+     "relevance_coverage",
+     "shortlisted",
+     "operating_status",
+     "research_status",
+     "pages_collected",
+     "findings_collected",
+     "findings_approved",
+     "last_seen"
+    ],
+    "title": "OrganizationSummary",
+    "type": "object"
+   },
+   "Overview": {
+    "properties": {
+     "areas": {
+      "items": {
+       "$ref": "#/components/schemas/AreaSummary"
+      },
+      "title": "Areas",
+      "type": "array"
+     },
+     "evidence": {
+      "$ref": "#/components/schemas/EvidenceStats"
+     },
+     "latest_page_seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latest Page Seen"
+     },
+     "limitations": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+     },
+     "organizations": {
+      "$ref": "#/components/schemas/OrganizationStats"
+     },
+     "priorities": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendationSummary"
+      },
+      "title": "Priorities",
+      "type": "array"
+     },
+     "recommendations": {
+      "$ref": "#/components/schemas/RecommendationStats"
+     }
+    },
+    "required": [
+     "organizations",
+     "evidence",
+     "areas",
+     "recommendations",
+     "priorities",
+     "latest_page_seen",
+     "limitations"
+    ],
+    "title": "Overview",
+    "type": "object"
+   },
+   "Page_OrganizationSummary_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/OrganizationSummary"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "page_size": {
+      "title": "Page Size",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "page",
+     "page_size"
+    ],
+    "title": "Page[OrganizationSummary]",
+    "type": "object"
+   },
+   "Page_PublishedFinding_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedFinding"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "page_size": {
+      "title": "Page Size",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "page",
+     "page_size"
+    ],
+    "title": "Page[PublishedFinding]",
+    "type": "object"
+   },
+   "Page_ResearchRun_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ResearchRun"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "page_size": {
+      "title": "Page Size",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "page",
+     "page_size"
+    ],
+    "title": "Page[ResearchRun]",
+    "type": "object"
+   },
+   "Page_ReviewQueueItem_": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ReviewQueueItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "page_size": {
+      "title": "Page Size",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "page",
+     "page_size"
+    ],
+    "title": "Page[ReviewQueueItem]",
+    "type": "object"
+   },
+   "Practice": {
+    "properties": {
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "current_peers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Current Peers",
+      "type": "array"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "other_peers": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Other Peers",
+      "type": "array"
+     },
+     "practice": {
+      "title": "Practice",
+      "type": "string"
+     }
+    },
+    "required": [
+     "practice",
+     "label",
+     "area",
+     "current_peers",
+     "other_peers",
+     "finding_ids"
+    ],
+    "title": "Practice",
+    "type": "object"
+   },
+   "PracticeSeen": {
+    "properties": {
+     "delivery": {
+      "enum": [
+       "implemented",
+       "historical",
+       "unknown"
+      ],
+      "title": "Delivery",
+      "type": "string"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "practice": {
+      "title": "Practice",
+      "type": "string"
+     }
+    },
+    "required": [
+     "practice",
+     "label",
+     "delivery",
+     "finding_ids"
+    ],
+    "title": "PracticeSeen",
+    "type": "object"
+   },
+   "PriorityExplanation": {
+    "properties": {
+     "held_down_by": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Held Down By",
+      "type": "array"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "other_levels": {
+      "items": {
+       "enum": [
+        "low",
+        "medium",
+        "high"
+       ],
+       "type": "string"
+      },
+      "title": "Other Levels",
+      "type": "array"
+     },
+     "ratings": {
+      "items": {
+       "$ref": "#/components/schemas/Rating"
+      },
+      "title": "Ratings",
+      "type": "array"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "stable": {
+      "title": "Stable",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "score",
+     "ratings",
+     "held_down_by",
+     "stable",
+     "other_levels",
+     "note"
+    ],
+    "title": "PriorityExplanation",
+    "type": "object"
+   },
+   "PublishedFinding": {
+    "description": "An approved finding with its limits applied: what every signed-in user may see.",
+    "properties": {
+     "ai_status": {
+      "description": "Automated check. Not independent verification.",
+      "enum": [
+       "supported",
+       "partial",
+       "unsupported",
+       "contradicted",
+       "needs_review"
+      ],
+      "title": "Ai Status",
+      "type": "string"
+     },
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "delivery": {
+      "enum": [
+       "implemented",
+       "historical",
+       "under_development",
+       "planned",
+       "unknown"
+      ],
+      "title": "Delivery",
+      "type": "string"
+     },
+     "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "metrics": {
+      "items": {
+       "$ref": "#/components/schemas/Metric"
+      },
+      "title": "Metrics",
+      "type": "array"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "seen_on": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seen On"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Url"
+     },
+     "statement": {
+      "title": "Statement",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "org_id",
+     "org_name",
+     "area",
+     "statement",
+     "excerpt",
+     "delivery",
+     "caveats",
+     "metrics",
+     "source_url",
+     "seen_on",
+     "ai_status"
+    ],
+    "title": "PublishedFinding",
+    "type": "object"
+   },
+   "Qualification": {
+    "additionalProperties": false,
+    "properties": {
+     "refs": {
+      "items": {
+       "maximum": 9.223372036854776e+18,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 20,
+      "title": "Refs",
+      "type": "array"
+     },
+     "tag": {
+      "maxLength": 40,
+      "pattern": "^Q-[A-Z]+(-[A-Z]+)*$",
+      "title": "Tag",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tag"
+    ],
+    "title": "Qualification",
+    "type": "object"
+   },
+   "QualificationTag": {
+    "properties": {
+     "caveat": {
+      "title": "Caveat",
+      "type": "string"
+     },
+     "tag": {
+      "title": "Tag",
+      "type": "string"
+     },
+     "takes_refs": {
+      "title": "Takes Refs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "tag",
+     "caveat",
+     "takes_refs"
+    ],
+    "title": "QualificationTag",
+    "type": "object"
+   },
+   "RankingCriterion": {
+    "properties": {
+     "criterion": {
+      "title": "Criterion",
+      "type": "string"
+     },
+     "evidence": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "criterion",
+     "score",
+     "weight",
+     "evidence",
+     "note"
+    ],
+    "title": "RankingCriterion",
+    "type": "object"
+   },
+   "Rating": {
+    "properties": {
+     "criterion": {
+      "enum": [
+       "alignment",
+       "evidence",
+       "feasibility",
+       "resources"
+      ],
+      "title": "Criterion",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "rating": {
+      "title": "Rating",
+      "type": "integer"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "criterion",
+     "label",
+     "rating",
+     "weight",
+     "reason"
+    ],
+    "title": "Rating",
+    "type": "object"
+   },
+   "RecommendationDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "comment": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "minLength": 1,
+        "pattern": "^[^\\x00]*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     },
+     "content_hash": {
+      "description": "From the item you reviewed. If the content has changed since, the decision is refused.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "decision": {
+      "enum": [
+       "approve",
+       "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "expected_status": {
+      "description": "The review status you saw. If someone else decided first, yours is refused.",
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Expected Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "content_hash",
+     "expected_status"
+    ],
+    "title": "RecommendationDecision",
+    "type": "object"
+   },
+   "RecommendationDecisionResult": {
+    "properties": {
+     "applied": {
+      "title": "Applied",
+      "type": "boolean"
+     },
+     "recommendation": {
+      "$ref": "#/components/schemas/RecommendationDetail"
+     }
+    },
+    "required": [
+     "applied",
+     "recommendation"
+    ],
+    "title": "RecommendationDecisionResult",
+    "type": "object"
+   },
+   "RecommendationDetail": {
+    "properties": {
+     "action": {
+      "enum": [
+       "adopt",
+       "pilot",
+       "partner",
+       "monitor",
+       "avoid"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "area_label": {
+      "title": "Area Label",
+      "type": "string"
+     },
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/Citation"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "confidence": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Confidence",
+      "type": "string"
+     },
+     "confidence_reason": {
+      "title": "Confidence Reason",
+      "type": "string"
+     },
+     "content_hash": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content Hash"
+     },
+     "decision_notice": {
+      "title": "Decision Notice",
+      "type": "string"
+     },
+     "dependencies": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dependencies",
+      "type": "array"
+     },
+     "effort": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Effort",
+      "type": "string"
+     },
+     "evidence_state": {
+      "description": "Re-checked on every request",
+      "enum": [
+       "current",
+       "stale"
+      ],
+      "title": "Evidence State",
+      "type": "string"
+     },
+     "evidence_strength": {
+      "enum": [
+       "strong",
+       "moderate",
+       "limited"
+      ],
+      "title": "Evidence Strength",
+      "type": "string"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "history": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ReviewEvent"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "History"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kpis": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Kpis",
+      "type": "array"
+     },
+     "limitations": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+     },
+     "needs": {
+      "items": {
+       "$ref": "#/components/schemas/Need"
+      },
+      "title": "Needs",
+      "type": "array"
+     },
+     "organizations": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Organizations",
+      "type": "array"
+     },
+     "overlap": {
+      "title": "Overlap",
+      "type": "string"
+     },
+     "possible_benefits": {
+      "description": "Hypotheses to test, not promises",
+      "items": {
+       "type": "string"
+      },
+      "title": "Possible Benefits",
+      "type": "array"
+     },
+     "priority": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Priority",
+      "type": "string"
+     },
+     "priority_explanation": {
+      "$ref": "#/components/schemas/PriorityExplanation"
+     },
+     "published": {
+      "description": "Approved for this exact content, with current evidence",
+      "title": "Published",
+      "type": "boolean"
+     },
+     "relevance": {
+      "title": "Relevance",
+      "type": "string"
+     },
+     "resources": {
+      "title": "Resources",
+      "type": "string"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "risks": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Risks",
+      "type": "array"
+     },
+     "stale_reasons": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stale Reasons"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/Step"
+      },
+      "title": "Steps",
+      "type": "array"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "timeline": {
+      "title": "Timeline",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "key",
+     "version",
+     "title",
+     "summary",
+     "area",
+     "area_label",
+     "action",
+     "priority",
+     "confidence",
+     "evidence_strength",
+     "effort",
+     "review_status",
+     "evidence_state",
+     "published",
+     "organizations",
+     "finding_ids",
+     "relevance",
+     "needs",
+     "overlap",
+     "possible_benefits",
+     "steps",
+     "timeline",
+     "resources",
+     "risks",
+     "dependencies",
+     "kpis",
+     "limitations",
+     "confidence_reason",
+     "priority_explanation",
+     "citations",
+     "decision_notice",
+     "content_hash",
+     "stale_reasons",
+     "history"
+    ],
+    "title": "RecommendationDetail",
+    "type": "object"
+   },
+   "RecommendationStats": {
+    "properties": {
+     "approved_but_stale": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approved But Stale"
+     },
+     "awaiting_review": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awaiting Review"
+     },
+     "published": {
+      "title": "Published",
+      "type": "integer"
+     },
+     "published_by_priority": {
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      },
+      "title": "Published By Priority",
+      "type": "array"
+     },
+     "rejected": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rejected"
+     }
+    },
+    "required": [
+     "published",
+     "published_by_priority",
+     "awaiting_review",
+     "approved_but_stale",
+     "rejected"
+    ],
+    "title": "RecommendationStats",
+    "type": "object"
+   },
+   "RecommendationSummary": {
+    "properties": {
+     "action": {
+      "enum": [
+       "adopt",
+       "pilot",
+       "partner",
+       "monitor",
+       "avoid"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "area_label": {
+      "title": "Area Label",
+      "type": "string"
+     },
+     "confidence": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Confidence",
+      "type": "string"
+     },
+     "effort": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Effort",
+      "type": "string"
+     },
+     "evidence_state": {
+      "description": "Re-checked on every request",
+      "enum": [
+       "current",
+       "stale"
+      ],
+      "title": "Evidence State",
+      "type": "string"
+     },
+     "evidence_strength": {
+      "enum": [
+       "strong",
+       "moderate",
+       "limited"
+      ],
+      "title": "Evidence Strength",
+      "type": "string"
+     },
+     "finding_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Finding Ids",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "organizations": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Organizations",
+      "type": "array"
+     },
+     "priority": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Priority",
+      "type": "string"
+     },
+     "published": {
+      "description": "Approved for this exact content, with current evidence",
+      "title": "Published",
+      "type": "boolean"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "key",
+     "version",
+     "title",
+     "summary",
+     "area",
+     "area_label",
+     "action",
+     "priority",
+     "confidence",
+     "evidence_strength",
+     "effort",
+     "review_status",
+     "evidence_state",
+     "published",
+     "organizations",
+     "finding_ids"
+    ],
+    "title": "RecommendationSummary",
+    "type": "object"
+   },
+   "RelatedFinding": {
+    "properties": {
+     "explanations": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Explanations",
+      "type": "array"
+     },
+     "finding_id": {
+      "title": "Finding Id",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "equivalent",
+       "possible_duplicate",
+       "metric_conflict"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "finding_id",
+     "kind",
+     "explanations"
+    ],
+    "title": "RelatedFinding",
+    "type": "object"
+   },
+   "ResearchRun": {
+    "properties": {
+     "caps": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Caps",
+      "type": "object"
+     },
+     "counts": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Counts",
+      "type": "object"
+     },
+     "dry_run": {
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "usage": {
+      "$ref": "#/components/schemas/UsageTotals"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "dry_run",
+     "started_at",
+     "finished_at",
+     "error",
+     "caps",
+     "counts",
+     "usage"
+    ],
+    "title": "ResearchRun",
+    "type": "object"
+   },
+   "ReviewEvent": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "decision": {
+      "enum": [
+       "approved",
+       "rejected"
+      ],
+      "title": "Decision",
+      "type": "string"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "previous_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Previous Status",
+      "type": "string"
+     },
+     "reviewer": {
+      "title": "Reviewer",
+      "type": "string"
+     },
+     "reviewer_user_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewer User Id"
+     },
+     "via": {
+      "enum": [
+       "web",
+       "csv"
+      ],
+      "title": "Via",
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "previous_status",
+     "reviewer",
+     "reviewer_user_id",
+     "note",
+     "via",
+     "at"
+    ],
+    "title": "ReviewEvent",
+    "type": "object"
+   },
+   "ReviewFinding": {
+    "description": "Everything a reviewer needs to decide, exactly as stored.",
+    "properties": {
+     "ai_status": {
+      "enum": [
+       "supported",
+       "partial",
+       "unsupported",
+       "contradicted",
+       "needs_review"
+      ],
+      "title": "Ai Status",
+      "type": "string"
+     },
+     "approval_blocker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approval Blocker"
+     },
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "assessments": {
+      "items": {
+       "$ref": "#/components/schemas/AiAssessment"
+      },
+      "title": "Assessments",
+      "type": "array"
+     },
+     "category": {
+      "title": "Category",
+      "type": "string"
+     },
+     "cited_by": {
+      "items": {
+       "$ref": "#/components/schemas/CitedBy"
+      },
+      "title": "Cited By",
+      "type": "array"
+     },
+     "claim": {
+      "title": "Claim",
+      "type": "string"
+     },
+     "content_hash": {
+      "title": "Content Hash",
+      "type": "string"
+     },
+     "dates": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dates",
+      "type": "array"
+     },
+     "delivery_status": {
+      "title": "Delivery Status",
+      "type": "string"
+     },
+     "duplicate_kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "equivalent",
+         "ambiguous"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duplicate Kind"
+     },
+     "evidence": {
+      "items": {
+       "$ref": "#/components/schemas/EvidenceExcerpt"
+      },
+      "title": "Evidence",
+      "type": "array"
+     },
+     "evidence_state": {
+      "enum": [
+       "current",
+       "stale"
+      ],
+      "title": "Evidence State",
+      "type": "string"
+     },
+     "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+     },
+     "excluded_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Excluded Reason"
+     },
+     "flags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Flags",
+      "type": "array"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/ReviewEvent"
+      },
+      "title": "History",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "inferred": {
+      "title": "Inferred",
+      "type": "boolean"
+     },
+     "metrics": {
+      "items": {
+       "$ref": "#/components/schemas/Metric"
+      },
+      "title": "Metrics",
+      "type": "array"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "priority_reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Priority Reasons",
+      "type": "array"
+     },
+     "related": {
+      "items": {
+       "$ref": "#/components/schemas/RelatedFinding"
+      },
+      "title": "Related",
+      "type": "array"
+     },
+     "review_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Note"
+     },
+     "review_priority": {
+      "enum": [
+       "P1",
+       "P2",
+       "P3"
+      ],
+      "title": "Review Priority",
+      "type": "string"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed By"
+     },
+     "source_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Url"
+     },
+     "uncertainty": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uncertainty"
+     },
+     "used_in_benchmark": {
+      "title": "Used In Benchmark",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "org_id",
+     "org_name",
+     "area",
+     "claim",
+     "review_status",
+     "ai_status",
+     "evidence_state",
+     "review_priority",
+     "priority_reasons",
+     "flags",
+     "duplicate_kind",
+     "reviewed_by",
+     "reviewed_at",
+     "content_hash",
+     "category",
+     "delivery_status",
+     "excerpt",
+     "uncertainty",
+     "inferred",
+     "metrics",
+     "dates",
+     "source_url",
+     "evidence",
+     "assessments",
+     "related",
+     "review_note",
+     "approval_blocker",
+     "used_in_benchmark",
+     "excluded_reason",
+     "cited_by",
+     "history"
+    ],
+    "title": "ReviewFinding",
+    "type": "object"
+   },
+   "ReviewQueueItem": {
+    "properties": {
+     "ai_status": {
+      "enum": [
+       "supported",
+       "partial",
+       "unsupported",
+       "contradicted",
+       "needs_review"
+      ],
+      "title": "Ai Status",
+      "type": "string"
+     },
+     "area": {
+      "enum": [
+       "artist_access_development",
+       "funding_resilience",
+       "local_promotion_events",
+       "wellness_accessibility",
+       "digital_utility_trust",
+       "marketing_outreach",
+       "partnerships",
+       "volunteer_sustainability"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "claim": {
+      "title": "Claim",
+      "type": "string"
+     },
+     "duplicate_kind": {
+      "anyOf": [
+       {
+        "enum": [
+         "equivalent",
+         "ambiguous"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duplicate Kind"
+     },
+     "evidence_state": {
+      "enum": [
+       "current",
+       "stale"
+      ],
+      "title": "Evidence State",
+      "type": "string"
+     },
+     "flags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Flags",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "org_id": {
+      "title": "Org Id",
+      "type": "integer"
+     },
+     "org_name": {
+      "title": "Org Name",
+      "type": "string"
+     },
+     "priority_reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Priority Reasons",
+      "type": "array"
+     },
+     "review_priority": {
+      "enum": [
+       "P1",
+       "P2",
+       "P3"
+      ],
+      "title": "Review Priority",
+      "type": "string"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "reviewed_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed By"
+     }
+    },
+    "required": [
+     "id",
+     "org_id",
+     "org_name",
+     "area",
+     "claim",
+     "review_status",
+     "ai_status",
+     "evidence_state",
+     "review_priority",
+     "priority_reasons",
+     "flags",
+     "duplicate_kind",
+     "reviewed_by",
+     "reviewed_at"
+    ],
+    "title": "ReviewQueueItem",
+    "type": "object"
+   },
+   "Roadmap": {
+    "properties": {
+     "active": {
+      "items": {
+       "$ref": "#/components/schemas/RoadmapEntry"
+      },
+      "title": "Active",
+      "type": "array"
+     },
+     "next_up": {
+      "items": {
+       "$ref": "#/components/schemas/RoadmapEntry"
+      },
+      "title": "Next Up",
+      "type": "array"
+     },
+     "notice": {
+      "title": "Notice",
+      "type": "string"
+     },
+     "scope": {
+      "enum": [
+       "published",
+       "draft"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "waiting": {
+      "items": {
+       "$ref": "#/components/schemas/RoadmapEntry"
+      },
+      "title": "Waiting",
+      "type": "array"
+     }
+    },
+    "required": [
+     "scope",
+     "notice",
+     "active",
+     "next_up",
+     "waiting"
+    ],
+    "title": "Roadmap",
+    "type": "object"
+   },
+   "RoadmapEntry": {
+    "properties": {
+     "area_label": {
+      "title": "Area Label",
+      "type": "string"
+     },
+     "priority": {
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Priority",
+      "type": "string"
+     },
+     "recommendation_id": {
+      "title": "Recommendation Id",
+      "type": "integer"
+     },
+     "review_status": {
+      "enum": [
+       "pending",
+       "approved",
+       "rejected"
+      ],
+      "title": "Review Status",
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/Step"
+      },
+      "title": "Steps",
+      "type": "array"
+     },
+     "timeline": {
+      "title": "Timeline",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recommendation_id",
+     "title",
+     "area_label",
+     "priority",
+     "review_status",
+     "timeline",
+     "steps"
+    ],
+    "title": "RoadmapEntry",
+    "type": "object"
+   },
+   "RoleChange": {
+    "additionalProperties": false,
+    "properties": {
+     "role": {
+      "enum": [
+       "admin",
+       "reviewer",
+       "viewer"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role"
+    ],
+    "title": "RoleChange",
+    "type": "object"
+   },
+   "RoleEvent": {
+    "properties": {
+     "actor_user_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actor User Id"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "new_role": {
+      "anyOf": [
+       {
+        "enum": [
+         "admin",
+         "reviewer",
+         "viewer"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Role"
+     },
+     "old_role": {
+      "anyOf": [
+       {
+        "enum": [
+         "admin",
+         "reviewer",
+         "viewer"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Old Role"
+     },
+     "target_email": {
+      "title": "Target Email",
+      "type": "string"
+     }
+    },
+    "required": [
+     "actor_user_id",
+     "target_email",
+     "old_role",
+     "new_role",
+     "at"
+    ],
+    "title": "RoleEvent",
+    "type": "object"
+   },
+   "SourcePageOut": {
+    "properties": {
+     "excluded_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Excluded Reason"
+     },
+     "last_seen": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Seen"
+     },
+     "page_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Type"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "required": [
+     "url",
+     "page_type",
+     "status",
+     "excluded_reason",
+     "last_seen"
+    ],
+    "title": "SourcePageOut",
+    "type": "object"
+   },
+   "Step": {
+    "properties": {
+     "phase": {
+      "enum": [
+       "30",
+       "60",
+       "90"
+      ],
+      "title": "Phase",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "phase",
+     "text"
+    ],
+    "title": "Step",
+    "type": "object"
+   },
+   "Term": {
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "meaning": {
+      "title": "Meaning",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "value",
+     "label",
+     "meaning"
+    ],
+    "title": "Term",
+    "type": "object"
+   },
+   "Usage": {
+    "properties": {
+     "cache_hit_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Hit Rate"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/UsageLine"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "total": {
+      "$ref": "#/components/schemas/UsageTotals"
+     }
+    },
+    "required": [
+     "total",
+     "lines",
+     "cache_hit_rate",
+     "notes"
+    ],
+    "title": "Usage",
+    "type": "object"
+   },
+   "UsageLine": {
+    "properties": {
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "operation": {
+      "title": "Operation",
+      "type": "string"
+     },
+     "provider": {
+      "enum": [
+       "firecrawl",
+       "openai"
+      ],
+      "title": "Provider",
+      "type": "string"
+     },
+     "usage": {
+      "$ref": "#/components/schemas/UsageTotals"
+     }
+    },
+    "required": [
+     "provider",
+     "operation",
+     "model",
+     "usage"
+    ],
+    "title": "UsageLine",
+    "type": "object"
+   },
+   "UsageTotals": {
+    "properties": {
+     "cache_hits": {
+      "title": "Cache Hits",
+      "type": "integer"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "firecrawl_credits": {
+      "title": "Firecrawl Credits",
+      "type": "number"
+     },
+     "openai_estimated_usd": {
+      "title": "Openai Estimated Usd",
+      "type": "number"
+     },
+     "openai_tokens_in": {
+      "title": "Openai Tokens In",
+      "type": "integer"
+     },
+     "openai_tokens_out": {
+      "title": "Openai Tokens Out",
+      "type": "integer"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "requests",
+     "failed",
+     "cache_hits",
+     "firecrawl_credits",
+     "openai_tokens_in",
+     "openai_tokens_out",
+     "openai_estimated_usd"
+    ],
+    "title": "UsageTotals",
+    "type": "object"
+   },
+   "UserAccess": {
+    "properties": {
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "reviewer",
+       "viewer"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "user_id": {
+      "format": "uuid",
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "email",
+     "role",
+     "updated_at"
+    ],
+    "title": "UserAccess",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "description": "Access token from the sign-in service",
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "description": "Read approved evidence, benchmarks and recommendations, and review drafts.\n\n- Send `Authorization: Bearer <access token>`.\n- Viewers see published items only. Reviewers and administrators also see drafts and can decide.\n- `null` means \"not known\". It is never a zero.\n- No endpoint starts research or calls a language model.",
+  "title": "Strategic Intelligence API",
+  "version": "1.0.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/v1/admin/role-events": {
+   "get": {
+    "operationId": "role_events_api_v1_admin_role_events_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoleEvent"
+         },
+         "title": "Response Role Events Api V1 Admin Role Events Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Role Events",
+    "tags": [
+     "Administration"
+    ]
+   }
+  },
+  "/api/v1/admin/users": {
+   "get": {
+    "operationId": "users_api_v1_admin_users_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/UserAccess"
+         },
+         "title": "Response Users Api V1 Admin Users Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Users",
+    "tags": [
+     "Administration"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}": {
+   "delete": {
+    "description": "Removes access immediately. The sign-in account itself is managed on the command line.",
+    "operationId": "remove_access_api_v1_admin_users__user_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Changed, already decided, or not approvable"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Remove Access",
+    "tags": [
+     "Administration"
+    ]
+   }
+  },
+  "/api/v1/admin/users/{user_id}/role": {
+   "put": {
+    "description": "Takes effect on the user's next request. You cannot change your own role.",
+    "operationId": "change_role_api_v1_admin_users__user_id__role_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserAccess"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Changed, already decided, or not approvable"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Change Role",
+    "tags": [
+     "Administration"
+    ]
+   }
+  },
+  "/api/v1/benchmark": {
+   "get": {
+    "description": "What approved evidence shows per organization and capability area.",
+    "operationId": "benchmark_api_v1_benchmark_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Benchmark"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Benchmark",
+    "tags": [
+     "Benchmark"
+    ]
+   }
+  },
+  "/api/v1/demo/reset": {
+   "post": {
+    "description": "Puts the shared demo data back to its starting point for everyone.",
+    "operationId": "reset_api_v1_demo_reset_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Reset",
+    "tags": [
+     "Demo"
+    ]
+   }
+  },
+  "/api/v1/demo/session": {
+   "post": {
+    "description": "No password: both people are fictional. There is no administrator to sign in as.",
+    "operationId": "start_session_api_v1_demo_session_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DemoSessionRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DemoSession"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "summary": "Start Session",
+    "tags": [
+     "Demo"
+    ]
+   }
+  },
+  "/api/v1/findings": {
+   "get": {
+    "description": "Approved findings with their limits applied.",
+    "operationId": "findings_api_v1_findings_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "org_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9223372036854775807,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Org Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "area",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "artist_access_development",
+          "funding_resilience",
+          "local_promotion_events",
+          "wellness_accessibility",
+          "digital_utility_trust",
+          "marketing_outreach",
+          "partnerships",
+          "volunteer_sustainability"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Area"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 10000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_PublishedFinding_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Findings",
+    "tags": [
+     "Findings"
+    ]
+   }
+  },
+  "/api/v1/findings/{finding_id}": {
+   "get": {
+    "operationId": "finding_api_v1_findings__finding_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "finding_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Finding Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublishedFinding"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Finding",
+    "tags": [
+     "Findings"
+    ]
+   }
+  },
+  "/api/v1/health": {
+   "get": {
+    "description": "The process is running. Does not touch the database.",
+    "operationId": "health_api_v1_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health",
+    "tags": [
+     "Service"
+    ]
+   }
+  },
+  "/api/v1/me": {
+   "get": {
+    "operationId": "me_api_v1_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Me",
+    "tags": [
+     "Service"
+    ]
+   }
+  },
+  "/api/v1/meta": {
+   "get": {
+    "description": "Which environment this is. The interface shows ``demo_notice`` on every page.",
+    "operationId": "meta_api_v1_meta_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Meta"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Meta",
+    "tags": [
+     "Service"
+    ]
+   }
+  },
+  "/api/v1/methodology": {
+   "get": {
+    "description": "Plain-language meaning of every label, with the thresholds in use.",
+    "operationId": "methodology_api_v1_methodology_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Methodology"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Methodology",
+    "tags": [
+     "Benchmark"
+    ]
+   }
+  },
+  "/api/v1/organizations": {
+   "get": {
+    "description": "Search and filter. Rank means relevance as a comparison, not quality.",
+    "operationId": "organizations_api_v1_organizations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "pattern": "^[^\\x00]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tier",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "core_peer",
+           "strategic_benchmark",
+           "capability_analog",
+           "potential_partner",
+           "commercial_platform",
+           "low_relevance"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tier"
+      }
+     },
+     {
+      "in": "query",
+      "name": "geo_scope",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "dmv",
+           "us_regional",
+           "national",
+           "international",
+           "unknown"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Geo Scope"
+      }
+     },
+     {
+      "in": "query",
+      "name": "research_status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "reviewed",
+           "awaiting_review",
+           "pages_collected",
+           "manual_research",
+           "not_researched"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Research Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "shortlisted",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Shortlisted"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "rank",
+       "enum": [
+        "rank",
+        "name",
+        "findings"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 10000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_OrganizationSummary_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Organizations",
+    "tags": [
+     "Organizations"
+    ]
+   }
+  },
+  "/api/v1/organizations/{org_id}": {
+   "get": {
+    "operationId": "organization_api_v1_organizations__org_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "org_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Org Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrganizationProfile"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Organization",
+    "tags": [
+     "Organizations"
+    ]
+   }
+  },
+  "/api/v1/overview": {
+   "get": {
+    "description": "Key numbers, published priorities and limits. Draft counts are for reviewers only.",
+    "operationId": "overview_api_v1_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Overview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Overview",
+    "tags": [
+     "Overview"
+    ]
+   }
+  },
+  "/api/v1/ready": {
+   "get": {
+    "description": "The database answers.",
+    "operationId": "ready_api_v1_ready_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "summary": "Ready",
+    "tags": [
+     "Service"
+    ]
+   }
+  },
+  "/api/v1/recommendations": {
+   "get": {
+    "description": "In priority order. Viewers only ever receive published recommendations.",
+    "operationId": "recommendations_api_v1_recommendations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "published",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Published"
+      }
+     },
+     {
+      "in": "query",
+      "name": "priority",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "low",
+           "medium",
+           "high"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Priority"
+      }
+     },
+     {
+      "in": "query",
+      "name": "confidence",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "low",
+           "medium",
+           "high"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Confidence"
+      }
+     },
+     {
+      "in": "query",
+      "name": "area",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "artist_access_development",
+           "funding_resilience",
+           "local_promotion_events",
+           "wellness_accessibility",
+           "digital_utility_trust",
+           "marketing_outreach",
+           "partnerships",
+           "volunteer_sustainability"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Area"
+      }
+     },
+     {
+      "in": "query",
+      "name": "review_status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "pending",
+           "approved",
+           "rejected"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Review Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "evidence_state",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "current",
+          "stale"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Evidence State"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RecommendationSummary"
+         },
+         "title": "Response Recommendations Api V1 Recommendations Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Recommendations",
+    "tags": [
+     "Recommendations"
+    ]
+   }
+  },
+  "/api/v1/recommendations/{recommendation_id}": {
+   "get": {
+    "operationId": "recommendation_api_v1_recommendations__recommendation_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "recommendation_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Recommendation Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecommendationDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Recommendation",
+    "tags": [
+     "Recommendations"
+    ]
+   }
+  },
+  "/api/v1/research/freshness": {
+   "get": {
+    "operationId": "research_freshness_api_v1_research_freshness_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Freshness"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Research Freshness",
+    "tags": [
+     "Research operations"
+    ]
+   }
+  },
+  "/api/v1/research/runs": {
+   "get": {
+    "operationId": "research_runs_api_v1_research_runs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "dry_run",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Dry Run"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 10000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_ResearchRun_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Research Runs",
+    "tags": [
+     "Research operations"
+    ]
+   }
+  },
+  "/api/v1/research/usage": {
+   "get": {
+    "description": "Recorded Firecrawl credits, estimated OpenAI cost and cache use. Read-only.",
+    "operationId": "research_usage_api_v1_research_usage_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Usage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Research Usage",
+    "tags": [
+     "Research operations"
+    ]
+   }
+  },
+  "/api/v1/review/findings": {
+   "get": {
+    "description": "All findings, undecided first, then by how much they need a human look.",
+    "operationId": "review_queue_api_v1_review_findings_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 100,
+         "pattern": "^[^\\x00]*$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "org_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9223372036854775807,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Org Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "area",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "artist_access_development",
+           "funding_resilience",
+           "local_promotion_events",
+           "wellness_accessibility",
+           "digital_utility_trust",
+           "marketing_outreach",
+           "partnerships",
+           "volunteer_sustainability"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Area"
+      }
+     },
+     {
+      "in": "query",
+      "name": "review_status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "pending",
+           "approved",
+           "rejected"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Review Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ai_status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "supported",
+           "partial",
+           "unsupported",
+           "contradicted",
+           "needs_review"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Ai Status"
+      }
+     },
+     {
+      "in": "query",
+      "name": "review_priority",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "P1",
+           "P2",
+           "P3"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Review Priority"
+      }
+     },
+     {
+      "in": "query",
+      "name": "flagged",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Flagged"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 10000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page_size",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Page Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_ReviewQueueItem_"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Review Queue",
+    "tags": [
+     "Review"
+    ]
+   }
+  },
+  "/api/v1/review/findings/{finding_id}": {
+   "get": {
+    "operationId": "review_finding_api_v1_review_findings__finding_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "finding_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Finding Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReviewFinding"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Review Finding",
+    "tags": [
+     "Review"
+    ]
+   }
+  },
+  "/api/v1/review/findings/{finding_id}/decision": {
+   "post": {
+    "description": "Approve or reject one finding under your own name. The history is append-only.",
+    "operationId": "decide_finding_api_v1_review_findings__finding_id__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "finding_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Finding Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FindingDecision"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FindingDecisionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Changed, already decided, or not approvable"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decide Finding",
+    "tags": [
+     "Review"
+    ]
+   }
+  },
+  "/api/v1/review/recommendations/{recommendation_id}/decision": {
+   "post": {
+    "description": "Accept or reject a recommendation as advice. Not an implementation decision.",
+    "operationId": "decide_recommendation_api_v1_review_recommendations__recommendation_id__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "recommendation_id",
+      "required": true,
+      "schema": {
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Recommendation Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecommendationDecision"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecommendationDecisionResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Does not exist, or is not visible to you"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Changed, already decided, or not approvable"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Decide Recommendation",
+    "tags": [
+     "Review"
+    ]
+   }
+  },
+  "/api/v1/roadmap": {
+   "get": {
+    "description": "Proposed 30/60/90-day plan. The draft scope is for reviewers.",
+    "operationId": "roadmap_api_v1_roadmap_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "published",
+       "enum": [
+        "published",
+        "draft"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Roadmap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Not signed in, or the session expired"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "Signed in, but not allowed"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorResponse"
+        }
+       }
+      },
+      "description": "The request is not valid"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Roadmap",
+    "tags": [
+     "Recommendations"
+    ]
+   }
+  }
+ }
+}

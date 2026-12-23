@@ -10,15 +10,15 @@ results report, and a stop for review.
 | 3 | Research pipeline + Stage-B ranking | 5.5 h | ✅ Done, approved (2026-12-20) | A, correction run, B: executed |
 | 4 | Extraction + verification | 6 h | ✅ Done (2026-12-20): C1 + C2 run ($0.69); 35 findings human-approved | C1 extraction, C2 AI assessment: executed |
 | 5 | Benchmark + recommendations | 5 h | ✅ Code done (2026-12-23); 9 draft recommendations still await human approval | D: not needed (no paid API call) |
-| 6 | FastAPI read API | 3.5 h | | — |
-| 7 | Frontend (4 pages) | 8 h | | — |
-| 8 | Security (Supabase Auth, roles, CORS) | 3 h | | — |
-| 9 | Deploy (Render + Supabase) | 3 h | | E: data-hosting authorization, repo, deploy |
+| 6A–6B | Roles, sign-in, demo data; API and security tests | — | ✅ Done, approved (2026-12-23) | Real database migration: executed |
+| 6C–6D | Dashboard (6 pages) | — | In progress | — |
+| 6E | End-to-end tests, Docker, CI, deployment files | — | Not started | E: demo deployment |
 | M2 | Basic automated monitoring | 6–8 h | After MVP | GitHub secrets + schedule |
 
-**Deferred until after the MVP:** Firecrawl Search discovery, Monitoring and Research
-pages, admin review UI, 990 and financial ingestion, append-only verification history,
-larger eval sets, mypy in CI, generated API types.
+Phase 6 now covers the former phases 6–9 (API, frontend, security, deployment).
+
+**Deferred until after the MVP:** Firecrawl Search discovery, Monitoring page, 990 and financial ingestion, append-only verification history,
+larger eval sets, mypy in CI.
 
 ## Phase 1 results (2026-12-15)
 
@@ -427,10 +427,29 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - A finding whose stored metric is unrelated to its claim can now be used safely (the metric is
   never shown), but it still needs a human approval first.
 
+## Phase 6 results, steps 6A–6B (2026-12-23)
+
+- **Access:** three roles, enforced in the API and again by PostgreSQL. A test built from the live
+  schema calls every route without a token, without access and with each role.
+- **API:** reading, review decisions, research usage (read-only) and access management. No route
+  starts research or calls a model.
+- **Sign-in:** checked end to end with a real, throwaway Supabase Auth server.
+- **Demo:** 60 fictional organizations, no administrator, resettable reviews.
+- **Rehearsal on a restored copy of the real database:** the copy matched live data; the migration
+  changed no existing value; every endpoint handled the real records; no draft reached a viewer.
+- **Real database migrated** after the owner's approval and a check that the backup equals live
+  data. No existing row changed. Local sign-in is set up and listens on this computer only.
+
+### Phase 6 limitations
+
+- The internal API works on one computer only, by design.
+- The demo rate limit trusts a forwarded address, which can be faked. A shared ceiling for all
+  visitors limits the effect.
+- Demo visitors see each other's changes until the next reset.
+
 ## Resume checklist (start of next session)
 
-1. `docker compose up -d --wait`, then from `backend/`: `alembic upgrade head` (head
-   `da8ac432941f`), `pytest -q`, `ruff check .`.
+1. `docker compose up -d --wait`, then from `backend/`: `pytest -q`, `ruff check .`.
 2. Read `CLAUDE.md`, this roadmap and the private `private/HANDOVER.md` (review packet,
    pending clarifications, approved coverage).
 3. **Owner decisions open:**
@@ -442,6 +461,5 @@ Organization-specific details are kept in `private/HANDOVER.md` and
    - The finding whose stored metric is unrelated to its claim stays pending by owner decision.
    - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
      the deferred Phase 3 refreshes.
-4. Phase 6 (read-only API) has not started and needs approval. It may serve only
-   `publishable_recommendations()` to viewers, and must not expose INTERNAL columns without a
-   data-hosting decision.
+4. Phase 6: the real database is at head `5b1f0c7e9a42`. Continue with 6C–6D (dashboard, demo
+   data only) and stop for review at Stop 2.

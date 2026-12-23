@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import math
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -40,6 +39,7 @@ from dmvma_intel.models import (
     RankingResult,
     SourcePage,
 )
+from dmvma_intel.page_text import clean_lines, sha256_text
 from dmvma_intel.ranking import (
     OrgFeatures,
     RankingConfig,
@@ -47,34 +47,13 @@ from dmvma_intel.ranking import (
     cosine,
     needs_dmvma_clarification,
 )
-from dmvma_intel.research import sha256_text
 from dmvma_intel.retry import RetryPolicy, call_with_retries
 
 EMBEDDING_SOURCE = "public_web"
 
 # --- Preprocessing and chunking ----------------------------------------------------------------
 
-_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-_URL = re.compile(r"(https?://|www\.)\S+")
-_HTML = re.compile(r"<[^>]+>")
-_MARKUP = re.compile(r"[#>*_`|~]+|^\s*[-+]\s+|^\s*\d+\.\s+")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-
-
-def clean_lines(markdown: str) -> list[str]:
-    """Markdown → plain-text lines (images and URLs dropped, link text kept)."""
-    text = unicodedata.normalize("NFKC", markdown)
-    text = _IMAGE.sub(" ", text)
-    text = _LINK.sub(r"\1", text)
-    text = _HTML.sub(" ", text)
-    text = _URL.sub(" ", text)
-    lines = []
-    for raw in text.splitlines():
-        line = re.sub(r"\s+", " ", _MARKUP.sub(" ", raw)).strip()
-        if line:
-            lines.append(line)
-    return lines
 
 
 def preprocess_pages(pages: Sequence[str], min_line_words: int) -> list[str]:

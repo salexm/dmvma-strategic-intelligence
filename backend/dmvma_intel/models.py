@@ -1,7 +1,8 @@
 """SQLAlchemy ORM models — the MVP schema (Phase 3 added site_maps, chunk_embeddings and
 ranking_results; Phase 4 added extractions, finding_evidence, finding_assessments,
 finding_reviews and finding_links; Phase 5 replaced the unused benchmark_scores placeholder
-with capability_assessments and added recommendation_reviews).
+with capability_assessments and added recommendation_reviews; Phase 6 added the reviewer role,
+reviewer identities, user_role_events and app_environment).
 
 Design notes:
 - Status vocabularies that are stable (verification, review, tiers, actions) are
@@ -101,7 +102,10 @@ CAPABILITY_STATES = ("observed", "described", "historical", "unknown")
 MATURITY_LEVELS = ("single_practice", "multiple_practices")
 COVERAGE_LEVELS = ("none", "limited", "moderate", "good")
 INACTIVE_REASONS = ("superseded", "removed_from_playbook")
-ROLES = ("admin", "viewer")
+# Phase 6. Each role includes the ones after it: admin > reviewer > viewer.
+ROLES = ("admin", "reviewer", "viewer")
+# Which data a database holds. The API refuses to start if it does not match its own mode.
+ENVIRONMENTS = ("internal", "demo")
 # --- Phase 4: extraction + evidence verification -------------------------------------------
 # How a finding's excerpt was located in the stored source text (Stage A, deterministic).
 MATCH_METHODS = ("exact", "normalized", "fuzzy", "not_found")
@@ -595,8 +599,8 @@ class FindingLink(Base):
 
 
 class FindingReview(Base):
-    """Append-only human review history (CSV round-trip). findings.review_status mirrors
-    the latest decision."""
+    """Append-only human review history (web app or CSV round-trip). findings.review_status
+    mirrors the latest decision."""
 
     __tablename__ = "finding_reviews"
 
@@ -607,7 +611,9 @@ class FindingReview(Base):
     reviewer: Mapped[str] = mapped_column(String(120))
     note: Mapped[str | None] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64))  # what exactly was reviewed
-    source_file: Mapped[str | None] = mapped_column(String(300))
+    source_file: Mapped[str | None] = mapped_column(String(300))  # CSV file, or "web"
+    # Authenticated user who decided (NULL only for CSV imports, which have no login).
+    reviewer_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     reviewed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now())
 
@@ -768,6 +774,7 @@ class RecommendationReview(Base):
     note: Mapped[str | None] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64))
     source_file: Mapped[str | None] = mapped_column(String(300))
+    reviewer_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (check_in("decision", REVIEW_DECISIONS),)
@@ -812,3 +819,34 @@ class UserRole(Timestamps, Base):
     role: Mapped[str] = mapped_column(String(10), server_default="viewer")
 
     __table_args__ = (check_in("role", ROLES),)
+
+
+class UserRoleEvent(Base):
+    """Append-only history of access changes: who gave or removed which role."""
+
+    __tablename__ = "user_role_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # NULL = CLI
+    target_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    target_email: Mapped[str] = mapped_column(String(320))
+    old_role: Mapped[str | None] = mapped_column(String(10))  # NULL = had no access
+    new_role: Mapped[str | None] = mapped_column(String(10))  # NULL = access removed
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (check_in("old_role", ROLES), check_in("new_role", ROLES))
+
+
+class AppEnvironment(Base):
+    """Exactly one row saying whether this database holds internal or demo data."""
+
+    __tablename__ = "app_environment"
+
+    singleton: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default="true")
+    mode: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (check_in("mode", ENVIRONMENTS),
+                      CheckConstraint("singleton", name="one_row"))

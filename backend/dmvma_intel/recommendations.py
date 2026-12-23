@@ -27,6 +27,7 @@ import hashlib
 import io
 import re
 import tomllib
+import uuid
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -579,6 +580,23 @@ def export_recommendation_reviews(session: Session, path: Path) -> int:
     return len(recs)
 
 
+def record_recommendation_decision(
+        session: Session, rec: Recommendation, digest: str, decision: str, reviewer: str,
+        note: str | None, now: datetime, *, source: str,
+        reviewer_user_id: uuid.UUID | None = None) -> bool:
+    """Shared by the CSV import and the web app. ``digest`` is the ``recommendation_hash`` the
+    reviewer saw; callers compare it first. False = same decision already on record."""
+    if (rec.review_status, rec.reviewed_by, rec.review_note) == (decision, reviewer, note):
+        return False
+    session.add(RecommendationReview(
+        recommendation_id=rec.id, decision=decision, previous_status=rec.review_status,
+        reviewer=reviewer, note=note, content_hash=digest, source_file=source[:300],
+        reviewer_user_id=reviewer_user_id, reviewed_at=now))
+    rec.review_status, rec.reviewed_by = decision, reviewer
+    rec.review_note, rec.reviewed_at = note, now
+    return True
+
+
 def import_recommendation_reviews(session: Session, path: Path, evidence: EvidenceSet,
                                   now: datetime) -> ImportReport:
     """All-or-nothing. Rejects edited content, superseded versions, and approval of anything
@@ -623,15 +641,10 @@ def import_recommendation_reviews(session: Session, path: Path, evidence: Eviden
     if report.errors:
         return report
     for rec, decision, reviewer, note, digest in planned:
-        if (rec.review_status, rec.reviewed_by, rec.review_note) == (decision, reviewer, note):
+        if record_recommendation_decision(session, rec, digest, decision, reviewer, note, now,
+                                          source=file_ref):
+            report.applied += 1
+        else:
             report.unchanged += 1
-            continue
-        session.add(RecommendationReview(
-            recommendation_id=rec.id, decision=decision, previous_status=rec.review_status,
-            reviewer=reviewer, note=note, content_hash=digest, source_file=file_ref,
-            reviewed_at=now))
-        rec.review_status, rec.reviewed_by = decision, reviewer
-        rec.review_note, rec.reviewed_at = note, now
-        report.applied += 1
     session.flush()
     return report

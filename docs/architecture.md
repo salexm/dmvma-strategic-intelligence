@@ -39,7 +39,7 @@ data/*.xlsx ─► ingest (local) ─► organizations
 | Internal vs public data | `clients.ensure_external_allowed` | Internal text is blocked unless the authorization flag is set |
 | Spending | `budget.py` | Caps are checked before each request; reservations are taken under a lock; dry-run makes no calls |
 | Persistence | `models.py` + Alembic | Constraints enforce vocabularies; RLS deny-by-default on every table |
-| HTTP | `api/` (Phase 6) | Read-only for viewers; no route triggers research |
+| HTTP | `api/` (Phase 6) | Viewers only read; reviewers can also decide; no route triggers research or a model call |
 | Web destinations | `pages.unsafe_reason`, `robots.py` | Public http(s) hosts only; robots.txt respected; access-restricted pages never requested |
 | Scraped content | `content_snapshots.markdown` | Untrusted data: stored and rendered as text, never interpreted as instructions |
 
@@ -56,6 +56,46 @@ data/*.xlsx ─► ingest (local) ─► organizations
   drafted with an AI coding assistant during development and approved by the project owner.
 - **Scales to 30–50 orgs without re-architecture:** organization-level work units,
   idempotent upserts, resumable runs, bounded thread-pool concurrency, per-org page caps.
+
+## Phase 6: web API and access control
+
+```
+browser ─► API (loopback only in internal mode)
+             1. token: ES256 signature, issuer, audience, expiry ─► user id, nothing else
+             2. route: role from user_roles must reach the route's minimum
+             3. database: restricted login + row-level security, role looked up again
+```
+
+| Role | Can do |
+|---|---|
+| Viewer | Read approved findings, benchmarks and published recommendations |
+| Reviewer | Also read drafts and research usage, and approve or reject |
+| Administrator | Also change or remove other people's access (internal only) |
+
+### Design decisions
+
+- **Two independent layers.** The API's login is only a member of `dmvma_api`. PostgreSQL
+  policies receive a user id, never a role, so a bug in one route cannot show a draft to a
+  viewer. The limit: code that fully controls the API process could claim any user id.
+- **What even an administrator's session cannot do:** edit findings or recommendation text,
+  change scores, read raw inventory rows, or alter the review history. The API has no
+  privilege for it.
+- **Roles are not in the token.** Removing access works on the next request, not at expiry.
+- **Reviews carry the signed-in identity.** The user id and email come from the verified token
+  and `user_roles`. A request cannot name a reviewer, and the database rejects any other name.
+- **Decisions refer to what was read.** Each one carries the content hash and the status the
+  reviewer saw. If either has changed, it is refused with 409 instead of overwriting.
+- **Hidden means "not found".** Viewers get 404 for drafts, and draft counts are `null`.
+- **Same rules as the command line.** CSV import and web review share one function, and
+  publication is still decided only by `publishable_recommendations()`.
+- **Environments are marked in the database** (`app_environment`). Internal mode accepts only
+  loopback addresses. Demo mode refuses to start beside `private/`, `data/` or `.env`, or with
+  provider keys set.
+- **The demo has no administrator** at any level: no identity, no routes, and a database
+  constraint against the role. Visitors share invented data that resets when someone signs in
+  after the interval, or on request. Free-text comments are off.
+- **The sign-in server has its own database and login.** The API login cannot open it, and the
+  API holds only a link to the public keys.
 
 ## Phase 5: benchmarking and recommendations
 

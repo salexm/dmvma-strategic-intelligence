@@ -1,4 +1,4 @@
-# Local development database only. Production uses Supabase PostgreSQL.
+# Local services only. Everything listens on this computer (127.0.0.1), never on the network.
 # Port 5433 avoids clashing with any locally installed Postgres.
 services:
   db:
@@ -13,6 +13,26 @@ services:
       - dmvma_pg:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dmvma -d dmvma"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Sign-in server for the internal dashboard (the same one Supabase uses). Its settings and
+  # secrets come from private/local/auth.env: `python -m dmvma_intel.local_setup init`.
+  # Start: docker compose --profile internal up -d --wait
+  auth:
+    image: supabase/gotrue:v2.200.0
+    profiles: ["internal"]
+    env_file:
+      - path: private/local/auth.env
+        required: false   # lets `docker compose up` for the database work without it
+    ports:
+      - "127.0.0.1:9999:9999"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9999/health"]
       interval: 5s
       timeout: 3s
       retries: 10

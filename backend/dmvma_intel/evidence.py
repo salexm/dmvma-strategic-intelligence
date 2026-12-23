@@ -22,10 +22,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from dmvma_intel.config import BenchmarkConfig, TagRule
-from dmvma_intel.extraction import evidence_text
 from dmvma_intel.models import (
     ContentSnapshot,
     Finding,
@@ -34,7 +33,8 @@ from dmvma_intel.models import (
     FindingReview,
     Organization,
 )
-from dmvma_intel.research import content_hash as snapshot_hash
+from dmvma_intel.page_text import content_hash as snapshot_hash
+from dmvma_intel.page_text import evidence_text
 from dmvma_intel.review import approved_findings, content_hash
 
 _BRACKET = re.compile(r"\[([^\[\]]*)\]")
@@ -223,7 +223,10 @@ def collect_evidence(session: Session, cfg: BenchmarkConfig) -> EvidenceSet:
     result = EvidenceSet()
     findings = approved_findings(session)
     ids = [f.id for f in findings]
-    orgs = {o.id: o for o in session.scalars(select(Organization).where(
+    # Only the columns needed: the web API role may not read raw inventory columns.
+    orgs = {o.id: o for o in session.scalars(select(Organization).options(load_only(
+        Organization.canonical_name, Organization.is_reference,
+        Organization.operating_status)).where(
         Organization.id.in_({f.org_id for f in findings})))}
     snapshots = {s.id: s for s in session.scalars(select(ContentSnapshot).where(
         ContentSnapshot.id.in_({f.snapshot_id for f in findings})))}

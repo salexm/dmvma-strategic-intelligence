@@ -1,8 +1,9 @@
 """DMVMA reference profile: schema + loader.
 
 The schema is public; the *content* is confidential and lives only in the gitignored
-``private/dmvma_profile.toml`` (hand-curated from the internal baseline and approved by a
-human). Under the external-processing gate it is used locally only.
+``private/dmvma_profile.toml`` (drafted from the internal baseline with an AI coding
+assistant and approved by the project owner). Under the external-processing gate it is used
+locally only.
 """
 
 from __future__ import annotations

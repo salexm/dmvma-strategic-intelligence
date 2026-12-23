@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from dmvma_intel.config import BenchmarkConfig
 from dmvma_intel.evidence import EvidenceItem, EvidenceSet, unit_weight
@@ -103,6 +103,28 @@ class PracticeComparison(BaseModel):
     dmvma_item: str | None
     reading: Literal["insufficient_evidence", "no_current_example", "already_in_place",
                      "started_or_unproven", "potential_opportunity"]
+
+
+class PeerPractice(BaseModel):
+    """One practice seen at peers, without any reference to DMVMA's own profile."""
+
+    practice: str
+    label: str
+    area: str
+    current_peers: list[str]
+    other_peers: list[str]  # historical, planned, or delivery unknown
+    finding_ids: list[int]
+
+
+class PeerBenchmark(BaseModel):
+    """The public-evidence half of the benchmark. Needs no confidential input."""
+
+    model_config = ConfigDict(frozen=True)
+
+    method_version: str
+    cells: list[Cell]
+    areas: list[AreaSummary]
+    practices: list[PeerPractice]
 
 
 class DmvmaArea(BaseModel):
@@ -211,7 +233,21 @@ def _area_summary(area: str, cells: list[Cell], cfg: BenchmarkConfig) -> AreaSum
                        evidence_units=units, reason=reason)
 
 
-def _comparisons(evidence: EvidenceSet, areas: list[AreaSummary], cells: list[Cell],
+def _peer_practices(cells: list[Cell], cfg: BenchmarkConfig) -> list[PeerPractice]:
+    out = []
+    for practice in cfg.practices:
+        seen = [(c.org_name, o) for c in cells if c.area == practice.area
+                for o in c.practices if o.practice == practice.key]
+        if seen:
+            out.append(PeerPractice(
+                practice=practice.key, label=practice.label, area=practice.area,
+                current_peers=[name for name, o in seen if o.delivery == "implemented"],
+                other_peers=[name for name, o in seen if o.delivery != "implemented"],
+                finding_ids=sorted(i for _, o in seen for i in o.finding_ids)))
+    return out
+
+
+def _comparisons(peers: list[PeerPractice], areas: list[AreaSummary],
                  profile: DmvmaProfile, mapping: Sequence[ProfileMapping],
                  cfg: BenchmarkConfig) -> list[PracticeComparison]:
     known = {p.key for p in cfg.practices}
@@ -222,49 +258,54 @@ def _comparisons(evidence: EvidenceSet, areas: list[AreaSummary], cells: list[Ce
         mapped[m.practice] = (m.item, profile_status(profile, m.area, m.item))
     sufficient = {a.area: a.sufficient for a in areas}
     out = []
-    for practice in cfg.practices:
-        seen = [(c.org_name, o) for c in cells if c.area == practice.area
-                for o in c.practices if o.practice == practice.key]
-        if not seen:
-            continue
-        current = [name for name, o in seen if o.delivery == "implemented"]
-        item, status = mapped.get(practice.key, (None, "not_documented"))
-        reading = ("insufficient_evidence" if not sufficient[practice.area] else
-                   "no_current_example" if not current else
+    for peer in peers:
+        item, status = mapped.get(peer.practice, (None, "not_documented"))
+        reading = ("insufficient_evidence" if not sufficient[peer.area] else
+                   "no_current_example" if not peer.current_peers else
                    "already_in_place" if status == "implemented" else
                    "potential_opportunity" if status == "not_documented" else
                    "started_or_unproven")
-        out.append(PracticeComparison(
-            practice=practice.key, label=practice.label, area=practice.area,
-            current_peers=current,
-            other_peers=[name for name, o in seen if o.delivery != "implemented"],
-            finding_ids=sorted(i for _, o in seen for i in o.finding_ids),
-            dmvma_status=status, dmvma_item=item, reading=reading))
+        out.append(PracticeComparison(**peer.model_dump(), dmvma_status=status, dmvma_item=item,
+                                      reading=reading))
     return out
 
 
-def build_benchmark(session: Session, evidence: EvidenceSet, profile: DmvmaProfile,
-                    mapping: Sequence[ProfileMapping], cfg: BenchmarkConfig) -> Benchmark:
-    """Pure computation (no writes). Covers every researched peer in all eight areas."""
-    if not profile.approved:
-        raise MappingError("the DMVMA profile is not approved")
-    orgs = list(session.scalars(select(Organization).where(
-        Organization.id.in_(select(Finding.org_id).distinct()),
+def finding_counts(session: Session) -> list[tuple[int, str, str, int]]:
+    """(org_id, capability_area, review_status, count)."""
+    return [tuple(r) for r in session.execute(
+        select(Finding.org_id, Finding.capability_area, Finding.review_status, func.count())
+        .group_by(Finding.org_id, Finding.capability_area, Finding.review_status))]
+
+
+def build_peer_benchmark(session: Session, evidence: EvidenceSet, cfg: BenchmarkConfig,
+                         counts: Sequence[tuple[int, str, str, int]]) -> PeerBenchmark:
+    """Pure computation (no writes). Covers every researched peer in all eight areas.
+    ``counts`` is passed in because a viewer's session cannot see unreviewed findings."""
+    orgs = list(session.scalars(select(Organization).options(
+        load_only(Organization.canonical_name)).where(
+        Organization.id.in_({org_id for org_id, *_ in counts}),
         Organization.is_reference.is_(False),
         Organization.operating_status != "historical").order_by(Organization.canonical_name)))
-    unreviewed = {(o, a): n for o, a, n in session.execute(
-        select(Finding.org_id, Finding.capability_area, func.count())
-        .where(Finding.review_status == "pending")
-        .group_by(Finding.org_id, Finding.capability_area))}
+    unreviewed = {(o, a): n for o, a, status, n in counts if status == "pending"}
     cells = [_cell(org, area, evidence.where(org_id=org.id, area=area),
                    unreviewed.get((org.id, area), 0), cfg)
              for area in CAPABILITY_AREAS for org in orgs]
     areas = [_area_summary(a, [c for c in cells if c.area == a], cfg) for a in CAPABILITY_AREAS]
+    return PeerBenchmark(method_version=cfg.version, cells=cells, areas=areas,
+                         practices=_peer_practices(cells, cfg))
+
+
+def build_benchmark(session: Session, evidence: EvidenceSet, profile: DmvmaProfile,
+                    mapping: Sequence[ProfileMapping], cfg: BenchmarkConfig) -> Benchmark:
+    """The peer benchmark plus the comparison with DMVMA's confidential profile."""
+    if not profile.approved:
+        raise MappingError("the DMVMA profile is not approved")
+    peers = build_peer_benchmark(session, evidence, cfg, finding_counts(session))
     dmvma = [DmvmaArea(area=a, summary=profile.capabilities[a].summary,
                        items=[i.model_dump() for i in profile.capabilities[a].items])
              for a in CAPABILITY_AREAS]
-    return Benchmark(method_version=cfg.version, cells=cells, areas=areas,
-                     practices=_comparisons(evidence, areas, cells, profile, mapping, cfg),
+    return Benchmark(method_version=cfg.version, cells=peers.cells, areas=peers.areas,
+                     practices=_comparisons(peers.practices, peers.areas, profile, mapping, cfg),
                      dmvma=dmvma, constraints=list(profile.constraints))
 
 

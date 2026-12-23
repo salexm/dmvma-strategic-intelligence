@@ -51,7 +51,7 @@ probabilities.
 | `extractions` | One structured-extraction call per (snapshot chunk, model, prompt, schema) | The cache key includes the hash of the exact text sent. Stores the validated output, tokens and cost |
 | `finding_evidence` | Every excerpt supporting a finding | Offsets into the versioned evidence text, `match_method`/`score`, per-excerpt `stage_a_passed` and `flags`. Independent sources are kept when claims are deduplicated |
 | `finding_assessments` | Stage B verdict per evidence row and model/prompt version | `overstates`, `status_mismatch`, `rationale`. Cached; earlier versions kept |
-| `finding_reviews` | Append-only human review history | Decision, previous status, reviewer, note, content hash reviewed, source file |
+| `finding_reviews` | Append-only human review history | Decision, previous status, reviewer, note, content hash reviewed, source file (`web` for the dashboard). `reviewer_user_id` is the signed-in account; NULL for CSV imports |
 | `finding_links` | Derived relations between two findings of one org: `equivalent`, `possible_duplicate`, `metric_conflict` | Recomputed by `consolidate-findings`. `detail` holds similarity, or both figures with sources, periods and possible explanations. Findings are never merged or rewritten |
 
 Review notes carry standard qualification tags. They never change a finding's content.
@@ -77,9 +77,11 @@ view of the capability area. Areas are never changed automatically.
 | `capability_assessments` | What approved evidence shows per org × capability area × method version | Derived and idempotent. `state`, `maturity`, `coverage` and `confidence` are separate; CHECKs keep `unknown` free of maturity, coverage and confidence. Holds no DMVMA profile text. Replaced the unused `benchmark_scores` |
 | `recommendations` | One row per version of a recommendation (`key`, `version`) | One current version per key. `priority_detail` holds ratings, weights, reasons, caps and weight sensitivity. **INTERNAL**: `summary`, `relevance_to_dmvma`, `dmvma_needs`, `dmvma_overlap_note` (`contains_internal_context`). `generator` records how it was produced |
 | `recommendation_findings` | Citations | Snapshot of the approved content hash, review and tags at citation time; a finding can't be deleted while cited |
-| `recommendation_reviews` | Append-only human review history | Same contract as `finding_reviews`; `content_hash` covers exactly what was reviewed |
+| `recommendation_reviews` | Append-only human review history | Same contract as `finding_reviews`, including `reviewer_user_id`; `content_hash` covers exactly what was reviewed |
 | `usage_records` | Every billable attempt (or dry-run plan, or cache hit) | Credits, tokens, estimated USD (OpenAI only), org, target URL, attempt number, error label |
-| `user_roles` | Supabase user → admin/viewer | Used in Phase 8 |
+| `user_roles` | Signed-in user → admin/reviewer/viewer | No row means no access. The role is read from here on every request |
+| `user_role_events` | Append-only history of access changes | Who changed whose role; `actor_user_id` NULL = command line |
+| `app_environment` | One row: `internal` or `demo` | The API refuses to start if it does not match its own mode |
 
 ## Source inventory (private input, not in this repository)
 

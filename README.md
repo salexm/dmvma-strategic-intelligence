@@ -5,7 +5,7 @@ ranks comparable organizations, researches their public websites, extracts struc
 findings with source evidence, checks that evidence automatically and by human review,
 benchmarks capabilities against DMVMA, and produces reviewed strategic recommendations.
 
-> **Status:** Phases 1–5 built. The Phase 5 recommendations are drafts awaiting human review:
+> **Status:** Phases 1–5 built; Phase 6 in progress (the API is done, the dashboard is next). The Phase 5 recommendations are drafts awaiting human review:
 > - ingestion and explainable ranking;
 > - automated web research and a provisional hybrid ranking (the rule-based ranking stays
 >   operational);
@@ -23,7 +23,7 @@ benchmarks capabilities against DMVMA, and produces reviewed strategic recommend
 ```
 Inventory (local) → relevance ranking → website research (Firecrawl) → structured extraction
 (OpenAI) → evidence matching + LLM check → human review → benchmarking → recommendations
-→ PostgreSQL → read-only API → dashboard
+→ PostgreSQL → API (reading and human review only) → dashboard
 ```
 
 Research runs only from the command line, under hard budget caps. The dashboard never
@@ -31,7 +31,7 @@ triggers paid API calls. Details: [docs/architecture.md](docs/architecture.md).
 
 ## Local setup (Windows, Git Bash)
 
-Prerequisites: Python 3.12, Docker Desktop (running), Node 20+ (from Phase 7).
+Prerequisites: Python 3.12, Docker Desktop (running).
 
 ```bash
 cp .env.example .env              # then fill in values locally; never commit .env
@@ -122,6 +122,37 @@ Only human-approved findings, reviewed through the CSV round-trip, can feed benc
 - **Advice, not decisions.** Approval covers the wording and evidence. Whether to implement
   anything is a separate leadership decision that this system does not record.
 
+### Web API (Phase 6)
+
+The API serves approved evidence to viewers and the review workflow to reviewers. It cannot
+start research or call a language model, and it holds no provider keys. Routes:
+[docs/openapi.json](docs/openapi.json); design:
+[docs/architecture.md](docs/architecture.md#phase-6-web-api-and-access-control).
+
+There are two separate environments, and the API refuses to start if they are mixed up:
+
+| | Internal | Public demo |
+|---|---|---|
+| Data | Real, on this computer only | Entirely invented (fictional arts organizations) |
+| Sign-in | Local Supabase Auth, no public sign-up | One click as a fictional viewer or reviewer |
+| Administrator | Yes | Does not exist |
+| Reviews | Permanent, under your own name | Reset automatically |
+
+Internal setup, once, **after backing up and migrating the database**:
+
+```bash
+../.venv/Scripts/python -m dmvma_intel.local_setup init      # writes secrets to private/local/
+docker compose --profile internal up -d --wait               # adds the sign-in server
+../.venv/Scripts/python -m dmvma_intel.local_setup add-user EMAIL --role admin
+API_ENV_FILE=../private/local/api.env ../.venv/Scripts/python -m dmvma_intel.api
+```
+
+Demo data goes only into an empty database, or one already marked as a demo:
+
+```bash
+DEMO_OWNER_DATABASE_URL=... DEMO_API_PASSWORD=... ../.venv/Scripts/python -m dmvma_intel.demo_seed
+```
+
 ### How research works
 
 1. **robots.txt** is checked before a site is touched (unreachable robots.txt = stay out).
@@ -177,5 +208,5 @@ config/settings.toml   budget caps, models, pricing (no secrets)
 config/research.toml   page selection, cache TTLs, embeddings, hybrid weights, run presets
 config/extraction.toml Phase 4 prompts/schema versions, Stage A rules, judge batching, run caps
 config/benchmark.toml  Phase 5 tag rules, practice vocabulary, thresholds, scoring weights
-docs/                  architecture, roadmap, data dictionary
+docs/                  architecture, API schema, roadmap, data dictionary
 ```
