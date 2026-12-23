@@ -30,6 +30,7 @@ from dmvma_intel.recommendations import (
     current_recommendations,
     links_for,
     publishable_recommendations,
+    shown_reason,
 )
 
 STATE_LABELS = {"observed": "Current", "described": "Mentioned; delivery unclear",
@@ -172,7 +173,8 @@ def _card(rec: Recommendation, orgs: list[str]) -> list[Block]:
         ("table", (["Question", "Rating (0-3)", "Weight", "Reason"],
                    [[label, str(detail["ratings"][k]["rating"]),
                      f"{detail['ratings'][k]['weight'] * 100:.0f} of 100",
-                     detail["ratings"][k]["reason"]] for k, label in CRITERIA.items()])),
+                     shown_reason(detail["ratings"][k]["reason"])]
+                    for k, label in CRITERIA.items()])),
         ("p", f"Weighted rating {detail['score']:.2f} of 3, which gives {rec.priority} priority."
               + (f" Held at {rec.priority} because of {_numbered(detail['caps'])}."
                  if detail["caps"] else "")
@@ -202,7 +204,7 @@ def build_blocks(session: Session, bench: Benchmark, evidence: EvidenceSet,
     ready = [a for a in bench.areas if a.sufficient]
     gaps = [a for a in bench.areas if not a.sufficient]
     high = [r for r in recs if r.priority == "high"]
-    used, facts = len(evidence.items), len({i.unit for i in evidence.items})
+    used, distinct = len(evidence.items), len({i.unit for i in evidence.items})
     waiting = sum(c.unreviewed_findings for c in bench.cells)
 
     blocks: list[Block] = [("h1", "DMVMA strategic opportunities")]
@@ -217,8 +219,8 @@ def build_blocks(session: Session, bench: Benchmark, evidence: EvidenceSet,
         ("h2", "1. Executive summary"),
         ("p", f"We compared DMVMA's own documented position with what {len(peers)} music "
               f"organizations say publicly about their work. It uses {used} findings that a "
-              f"person reviewed and approved ({facts} separate facts, since repeats count once). "
-              "It shows what others offer, not how well it works."),
+              f"person reviewed and approved ({distinct} distinct findings, since repeats "
+              "count once). It shows what others offer, not how well it works."),
         ("p", f"The evidence supports {len(recs)} suggestions in {len(ready)} areas: "
               f"{'; '.join(a.label.lower() for a in ready)}."),
     ]
@@ -324,7 +326,7 @@ def build_blocks(session: Session, bench: Benchmark, evidence: EvidenceSet,
               "do not. It is a prompt for discussion, not advice to copy."),
     ]
     blocks += [("h2", "8. Sources"),
-               ("p", "Each number refers to one approved fact. \"Note\" lists the limits the "
+               ("p", "Each number refers to one approved finding. \"Note\" lists the limits the "
                      "reviewer attached to it."),
                ("sources", build_citations(session, evidence, shown))]
     return blocks

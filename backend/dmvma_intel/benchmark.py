@@ -204,7 +204,7 @@ def _cell(org: Organization, area: str, items: list[EvidenceItem], unreviewed: i
     if state == "unknown":
         rationale = "No approved evidence. This is a research gap, not proof of absence."
     else:
-        rationale = (f"{plural(units, 'independent fact')} from {plural(pages, 'page')} of the "
+        rationale = (f"{plural(units, 'distinct finding')} from {plural(pages, 'page')} of the "
                      f"organization's own website; {plural(len(current), 'practice')} described "
                      "as current.")
     if unreviewed:
@@ -223,9 +223,9 @@ def _area_summary(area: str, cells: list[Cell], cfg: BenchmarkConfig) -> AreaSum
     in_focus = area in cfg.focus_areas
     need = cfg.benchmark
     enough = peers >= need.area_min_orgs and units >= need.area_min_units
-    reason = (f"{plural(units, 'independent fact')} from {peers} of "
+    reason = (f"{plural(units, 'distinct finding')} from {peers} of "
               f"{plural(len(cells), 'organization')}"
-              + ("" if enough else f" (we need at least {need.area_min_units} facts from "
+              + ("" if enough else f" (we need at least {need.area_min_units} findings from "
                                    f"{need.area_min_orgs} organizations)")
               + ("" if in_focus else "; not part of the first focus areas"))
     return AreaSummary(area=area, label=AREA_LABELS[area], in_focus=in_focus,

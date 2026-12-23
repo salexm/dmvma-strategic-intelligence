@@ -2,7 +2,7 @@
 
 This tool answers two questions: **what do comparable organizations do, and what could we learn from
 it?** It collects what they publish on their websites, has a person check it, and turns the approved
-facts into suggestions. You make the decisions.
+findings into suggestions. You make the decisions.
 
 ## Five minutes, once a month
 
@@ -23,7 +23,7 @@ If "Top priorities" is empty, nothing has been approved yet. Ask your reviewer.
 | **Organizations** | Whom do we compare ourselves with, and why? What do we know about them? |
 | **Benchmarking** | Who says they do what, topic by topic? Select a cell to see the evidence. |
 | **Recommendations** | What could we do? "Where to start" sorts it into a simple plan. |
-| **Evidence review** (reviewers) | Is this fact really what the source says? |
+| **Evidence review** (reviewers) | Is this finding really what the source says? |
 | **Research operations** (reviewers) | How recent is our information, and what did it cost? |
 
 ## Words with a precise meaning
@@ -32,7 +32,7 @@ If "Top priorities" is empty, nothing has been approved yet. Ask your reviewer.
 |---|---|---|
 | **Not known** | We found no approved evidence | They don't do it |
 | **Not researched** | We have not looked yet | They are unimportant |
-| **Not enough evidence yet** | Facts were collected, but nobody has approved any | They are weak |
+| **Not enough evidence yet** | Findings were collected, but nobody has approved any | They are weak |
 | **Low relevance** | A weak comparison *for us* | A bad organization |
 | **AI check: supported** | A computer thinks the quote fits the claim | A person has confirmed it |
 | **Approved** (finding) | A person compared it with the source | It is proven to work |
@@ -41,7 +41,7 @@ If "Top priorities" is empty, nothing has been approved yet. Ask your reviewer.
 
 ## Before you act on a suggestion
 
-- **The facts come from the organizations' own websites.** They show what others say they do, not that
+- **The findings come from the organizations' own websites.** They show what others say they do, not that
   it works.
 - **Effort and feasibility are estimates.** You know your people and your budget better.
 - **Look at "Limits of the evidence".** It is there on purpose.

@@ -101,7 +101,7 @@ export function TopicChart({
   return (
     <ChartWithTable
       caption="Organizations with approved evidence, per topic"
-      columns={['Topic', 'Organizations', 'Separate facts', 'Enough to compare?']}
+      columns={['Topic', 'Organizations', 'Distinct findings', 'Enough to compare?']}
       rows={data.map((a) => [
         a.label,
         a.peers_with_evidence,
@@ -146,7 +146,7 @@ export function TopicChart({
                       title={a.label}
                       lines={[
                         [String(a.peers_with_evidence), 'organizations with approved evidence'],
-                        [String(a.evidence_units), 'separate facts'],
+                        [String(a.evidence_units), 'distinct findings'],
                       ]}
                     />
                   ) : null

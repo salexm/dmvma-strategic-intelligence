@@ -783,8 +783,8 @@ def _phase5(session: Session) -> Phase5:
 
 def _print_evidence(evidence: EvidenceSet) -> None:
     units = len({i.unit for i in evidence.items})
-    print(f"Evidence: {len(evidence.items)} eligible approved findings = {units} independent "
-          f"facts; excluded {len(evidence.excluded)}")
+    print(f"Evidence: {len(evidence.items)} eligible approved findings = {units} distinct "
+          f"findings; excluded {len(evidence.excluded)}")
     for fid, reason in sorted(evidence.excluded.items()):
         print(f"  excluded #{fid}: {reason}")
 

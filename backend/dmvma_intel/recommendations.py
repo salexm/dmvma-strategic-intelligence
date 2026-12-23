@@ -239,7 +239,7 @@ def evidence_strength(items: Sequence[EvidenceItem], declared: Sequence[str],
                 and sum(weights.values()) >= rules.moderate_min_weight
                 and len(current) >= rules.moderate_min_current_units)
     orgs = len({i.org_id for i in items})
-    reason = (f"{plural(len(weights), 'independent fact')} from "
+    reason = (f"{plural(len(weights), 'distinct finding')} from "
               f"{plural(orgs, 'organization')}; {len(current)} about current activity; "
               + ("the same activity is described by "
                  f"{plural(corroborated, 'organization')}" if corroborated > 1 else
@@ -334,6 +334,24 @@ CONTENT_FIELDS = ("key", "title", "summary", "category", "action", "relevance_to
                   "confidence_reason", "method_version", "playbook_version")
 
 
+# Until 2026-12-23 reasons said "independent facts". That promised too much: the sources are the
+# organizations' own websites. Stored rows and hashes keep the old words, so the change of wording
+# neither edits a reviewed row nor turns it into a new, unreviewed version.
+OLD_WORDING, WORDING = "independent fact", "distinct finding"
+
+
+def shown_reason(reason: str) -> str:
+    """A stored reason in today's words. For display only."""
+    return reason.replace(OLD_WORDING, WORDING)
+
+
+def _in_old_wording(content: dict[str, Any]) -> dict[str, Any]:
+    detail = content["priority_detail"]
+    ratings = {k: v | {"reason": v["reason"].replace(WORDING, OLD_WORDING)}
+               for k, v in detail["ratings"].items()}
+    return content | {"priority_detail": detail | {"ratings": ratings}}
+
+
 def recommendation_hash(rec: Recommendation, findings: Iterable[RecommendationFinding]) -> str:
     """Exactly what a reviewer sees, including the approved evidence behind it."""
     return stable_hash([{f: getattr(rec, f) for f in CONTENT_FIELDS} | {"version": rec.version},
@@ -353,7 +371,7 @@ def links_for(session: Session,
 
 def current_recommendations(session: Session) -> list[Recommendation]:
     recs = session.scalars(select(Recommendation).where(Recommendation.is_current.is_(True)))
-    # Ties go to the recommendation with more independent facts, then to a stable key order.
+    # Ties go to the recommendation with more distinct findings, then to a stable key order.
     return sorted(recs, key=lambda r: (-LEVEL_ORDER[r.priority], -r.priority_detail["score"],
                                        -r.priority_detail["facts"], r.key))
 
@@ -462,7 +480,7 @@ def generate(session: Session, playbook: Playbook, profile: DmvmaProfile, eviden
         content = _content(entry, cited, profile, playbook, cfg)
         # The playbook version is metadata: editing one entry must not reopen approved others.
         digest = stable_hash([
-            content | {"playbook_version": None},
+            _in_old_wording(content) | {"playbook_version": None},
             [[i.id, i.content_hash, list(i.tags), list(i.practices)] for i in cited]])
         if previous is not None and previous.input_hash == digest:
             report.unchanged.append(entry.key)

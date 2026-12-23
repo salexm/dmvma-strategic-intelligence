@@ -112,7 +112,7 @@ class EvidenceItem:
     practices: tuple[str, ...]
     page_id: int
     refs: tuple[int, ...] = ()
-    unit: int = 0           # independent-evidence unit: same number = same fact
+    unit: int = 0           # same number = same finding, counted once
 
     @property
     def id(self) -> int:
@@ -141,7 +141,7 @@ class EvidenceSet:
 
 
 def unit_weight(items: Iterable[EvidenceItem]) -> dict[int, float]:
-    """Weight per independent unit (its best item), so duplicates never add up."""
+    """Weight per distinct finding (its best item), so duplicates never add up."""
     out: dict[int, float] = {}
     for item in items:
         out[item.unit] = max(out.get(item.unit, 0.0), item.weight)

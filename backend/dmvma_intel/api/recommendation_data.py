@@ -20,6 +20,7 @@ from dmvma_intel.recommendations import (
     publishable_recommendations,
     recommendation_hash,
     record_recommendation_decision,
+    shown_reason,
     stale_reasons,
 )
 from dmvma_intel.report import build_citations, plain_text, plan_roadmap, safe_url
@@ -97,7 +98,8 @@ def detail(ctx: Context, rec_id: int) -> out.RecommendationDetail:
         priority_explanation=out.PriorityExplanation(
             score=explain["score"], held_down_by=explain["caps"], stable=explain["stable"],
             other_levels=explain["other_bands"], note=explain["note"],
-            ratings=[out.Rating(criterion=k, label=label, **explain["ratings"][k])
+            ratings=[out.Rating(criterion=k, label=label, **explain["ratings"][k] | {
+                "reason": shown_reason(explain["ratings"][k]["reason"])})
                      for k, label in CRITERIA.items()]),
         citations=[out.Citation(
             finding_id=c.finding_id, org_id=org_ids[c.finding_id], org_name=c.org_name,

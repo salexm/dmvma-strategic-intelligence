@@ -605,8 +605,8 @@
       "title": "Collected",
       "type": "integer"
      },
-     "independent_facts": {
-      "title": "Independent Facts",
+     "distinct_findings": {
+      "title": "Distinct Findings",
       "type": "integer"
      },
      "rejected": {
@@ -625,7 +625,7 @@
      "rejected",
      "awaiting_review",
      "usable",
-     "independent_facts"
+     "distinct_findings"
     ],
     "title": "EvidenceStats",
     "type": "object"

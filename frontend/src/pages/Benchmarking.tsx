@@ -53,7 +53,7 @@ export function BenchmarkingPage() {
                   title="Topics we can compare"
                   intro={
                     method.data &&
-                    `A topic counts as comparable with at least ${method.data.area_minimum_facts} separate facts from ${method.data.area_minimum_organizations} organizations.`
+                    `A topic counts as comparable with at least ${method.data.area_minimum_facts} distinct findings from ${method.data.area_minimum_organizations} organizations.`
                   }
                 >
                   <TopicChart
@@ -158,7 +158,7 @@ function detail(c: CellData): string {
   if (c.state === 'unknown') return c.unreviewed_findings ? `${c.unreviewed_findings} to review` : ''
   return c.maturity === 'multiple_practices'
     ? plural(c.practices.length, 'practice')
-    : plural(c.evidence_units, 'fact')
+    : plural(c.evidence_units, 'finding')
 }
 const describe = (c: CellData) => [CELL[c.state].label, detail(c)].filter(Boolean).join(', ')
 
@@ -210,7 +210,7 @@ function CellDetail({ cell }: { cell: CellData }) {
         <Facts
           items={[
             ['How sure can we be?', cell.confidence ? humanize(cell.confidence) : 'Not known'],
-            ['Amount of evidence', `${plural(cell.evidence_units, 'fact')}, ${plural(cell.source_pages, 'page')}`],
+            ['Amount of evidence', `${plural(cell.evidence_units, 'distinct finding')}, ${plural(cell.source_pages, 'page')}`],
           ]}
         />
       )}

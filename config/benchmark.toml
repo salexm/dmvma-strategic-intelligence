@@ -78,7 +78,7 @@ allowed_auto_statuses = ["supported", "partial"]
 partial_weight = 0.5
 
 # --- Benchmark levels --------------------------------------------------------------------------
-# An evidence unit = one independent fact (duplicates and same-excerpt claims count once).
+# An evidence unit = one distinct finding (duplicates and same-excerpt claims count once).
 [benchmark]
 # Coverage: how much approved evidence there is. Says nothing about how good an org is.
 coverage_moderate_units = 2

@@ -218,7 +218,7 @@ def overview(ctx: Context) -> out.Overview:
         evidence=out.EvidenceStats(
             collected=sum(by_status.values()), approved=by_status["approved"],
             rejected=by_status["rejected"], awaiting_review=by_status["pending"],
-            usable=len(evidence.items), independent_facts=len({i.unit for i in evidence.items})),
+            usable=len(evidence.items), distinct_findings=len({i.unit for i in evidence.items})),
         areas=[out.AreaSummary.model_validate(a.model_dump()) for a in bench.areas],
         recommendations=out.RecommendationStats(
             published=len(published),

@@ -12,7 +12,7 @@ results report, and a stop for review.
 | 5 | Benchmark + recommendations | 5 h | ✅ Code done (2026-12-23); 9 draft recommendations still await human approval | D: not needed (no paid API call) |
 | 6A–6B | Roles, sign-in, demo data; API and security tests | — | ✅ Done, approved (2026-12-23) | Real database migration: executed |
 | 6C–6D | Dashboard (6 pages) | — | ✅ Done, approved (2026-12-23) | — |
-| 6E | Docker, CI, deployment files, guides, final checks | — | Built and tested (2026-12-23); at review Stop 3 | E: demo deployment, not approved yet |
+| 6E | Docker, CI, deployment files, guides, final checks | — | ✅ Done, approved (2026-12-23) | E: demo deployment, not approved yet |
 | M2 | Basic automated monitoring | 6–8 h | After MVP | GitHub secrets + schedule |
 
 Phase 6 now covers the former phases 6–9 (API, frontend, security, deployment).
@@ -393,7 +393,7 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Built (deterministic; no LLM or network calls at run time; $0 API cost):** evidence gate, qualitative
   benchmark, recommendation engine, review workflow, leadership report. Methodology
   `benchmark-v2`, migration `da8ac432941f`.
-- **Evidence:** all 35 approved findings pass the gate (34 independent facts). The tags are now
+- **Evidence:** all 35 approved findings pass the gate (34 distinct findings). The tags are now
   enforced by code instead of relying on readers.
 - **Benchmark:** 5 organizations × 8 areas = 40 assessments, of which 21 are "unknown". Four
   areas have enough evidence for recommendations (artist development, revenue mechanisms, live
@@ -452,6 +452,18 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Found and fixed by these checks:** tables that the keyboard could not scroll, focus lost after
   closing the evidence panel, links too small to tap, and missing headings on "not found" pages.
 
+## Project status: complete (2026-12-23)
+
+- All planned phases are built, tested, approved and pushed. All five CI jobs pass on GitHub.
+- The owner checked all six pages of the internal dashboard with real data; all loaded correctly.
+- **Final backup:** checksum verified and restored into a separate database server. All 23 tables,
+  constraints, access rules and review histories match the live database.
+- **Wording:** "independent facts" is now "distinct findings", because the sources are the
+  organizations' own websites. Stored research data was not edited, and a re-run on the restored
+  copy left all nine drafts unchanged.
+- **Not part of completion, each a separate decision:** approving recommendations, deploying the
+  demo, further paid research.
+
 ## Phase 6 results, step 6E (2026-12-23)
 
 - **Containers:** the internal environment and the demo each start with one command. The internal
@@ -461,8 +473,8 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 - **Found and fixed on the way:** the database driver did not verify certificates; Supabase's
   default rights would have opened two tables and five functions to its web roles; a forgotten
   password could not be replaced (`local_setup set-password`).
-- **CI:** five jobs (backend, frontend, browser, containers, secrets). The new jobs have run locally,
-  mostly in clean Linux containers, but not on GitHub yet.
+- **CI:** five jobs (backend, frontend, browser, containers, secrets). All of them pass
+  on GitHub.
 - **Documents:** pipeline, security, deployment, and a guide for leadership.
 - **Tests:** 537 backend, 46 frontend unit and 54 browser tests. Of the browser tests, 48 ran
   against the read-only demo containers, and 52 with decisions on.
@@ -471,7 +483,6 @@ Organization-specific details are kept in `private/HANDOVER.md` and
 
 - The internal API works on one computer only, by design.
 - Access is managed on the command line or through the API; the dashboard has no page for it.
-- The internal dashboard has not been tried with the real data yet. That is left to the owner.
 - The demo rate limit trusts a forwarded address, which can be faked. A shared ceiling for all
   visitors limits the effect.
 - Demo visitors see each other's changes until the next reset.
@@ -490,5 +501,5 @@ Organization-specific details are kept in `private/HANDOVER.md` and
    - The finding whose stored metric is unrelated to its claim stays pending by owner decision.
    - Still open from earlier phases: the 3 DMVMA-related records, independent labels, and
      the deferred Phase 3 refreshes.
-4. Phase 6: the real database is at head `5b1f0c7e9a42`. 6E is built and waits for the owner's
-   review at Stop 3. Deploying the demo needs its own approval ([deployment.md](deployment.md)).
+4. Phase 6: the real database is at head `5b1f0c7e9a42`. All steps are done.
+   Deploying the demo needs its own approval ([deployment.md](deployment.md)).

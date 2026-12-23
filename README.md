@@ -10,7 +10,8 @@ on the web page it rests on, and nothing is published before a person has approv
 *All screenshots show the public demo. Every organization, finding, number and recommendation in
 it is invented.*
 
-> **Status.** All parts are built and tested. The real research results are private, stay on one
+> **Status: complete (December 2026).** All parts are built and tested, and the project owner has
+> checked every page with the real data. The real research results are private, stay on one
 > computer and are not in this repository. The recommendations made from them are drafts until a
 > person approves them. The public demo is ready to deploy but not deployed yet.
 

@@ -73,9 +73,13 @@ No pgvector, Redis, queues, LangChain, or Streamlit unless a demonstrated need a
   - Methodology is `config/benchmark.toml` (`benchmark-v2`). Bump `version` on any change that
     affects results, and never loosen a rule to improve a specific recommendation's rank.
   Decisions that name specific organizations live only in private files.
-- **Phase 6 (API, dashboard, demo; approved in steps):** 6A–6B are done and approved. 6C–6D
-  (dashboard) are done and approved. 6E (Docker, CI, deployment files, guides) is built and at
-  Stop 3. Committing it and deploying the demo are two separate approvals.
+- **All phases are complete (2026-12-23).** Phase 6 (API, dashboard, demo, containers, CI, guides) is
+  approved and pushed, and the owner checked all six internal pages with real data. The nine
+  recommendations are still drafts. Deploying the demo needs its own approval; nothing is deployed.
+- **Wording:** say "distinct findings", never "independent facts": sources are the organizations' own
+  websites. Stored rows keep the old phrase; `recommendations.shown_reason` translates it, and
+  hashes ignore the change so that no draft or approval is reopened. Do not "clean up" either.
+- **Phase 6 rules:**
   - Real database is at `5b1f0c7e9a42`, marked `internal`, with local sign-in set up
     (`private/local/`). Any later migration of it needs a fresh verified backup and approval.
   - Build, test and screenshot the frontend with demo data only.

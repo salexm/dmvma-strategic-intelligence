@@ -5,6 +5,7 @@ Fictional organizations, reserved example domains, invented text — no real dat
 from __future__ import annotations
 
 import csv
+import json
 import tomllib
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -56,6 +57,7 @@ from dmvma_intel.recommendations import (
     publishable_recommendations,
     refresh_staleness,
     score_entry,
+    shown_reason,
     wording_problems,
 )
 from dmvma_intel.report import build_blocks, plan_roadmap, render_html, render_markdown
@@ -518,6 +520,26 @@ def test_generation_is_grounded_and_idempotent(db, world) -> None:
     assert _run(db, renamed, LATER).unchanged == ["test-membership"]
     with session_scope(db) as s:
         assert current_recommendations(s)[0].generated_at == NOW
+
+
+@integration
+def test_new_wording_keeps_rows_and_approvals_from_before(db, world, tmp_path) -> None:
+    ids = world.seed_focus()
+    _run(db, _book(ids))
+    with session_scope(db) as s:  # as stored until 2026-12-23
+        rec = current_recommendations(s)[0]
+        detail = json.loads(json.dumps(rec.priority_detail))
+        reason = detail["ratings"]["evidence"]["reason"]
+        assert "distinct finding" in reason
+        old = reason.replace("distinct finding", "independent fact")
+        detail["ratings"]["evidence"]["reason"] = old
+        rec.priority_detail = detail
+    assert _decide(db, tmp_path).applied == 1
+    assert _run(db, _book(ids), LATER).unchanged == ["test-membership"]
+    assert _publishable(db) == ["test-membership"]
+    with session_scope(db) as s:
+        stored = current_recommendations(s)[0].priority_detail["ratings"]["evidence"]["reason"]
+        assert stored == old and shown_reason(stored) == reason
 
 
 @integration

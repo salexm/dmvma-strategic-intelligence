@@ -743,8 +743,8 @@ export interface components {
             awaiting_review: number;
             /** Collected */
             collected: number;
-            /** Independent Facts */
-            independent_facts: number;
+            /** Distinct Findings */
+            distinct_findings: number;
             /** Rejected */
             rejected: number;
             /**

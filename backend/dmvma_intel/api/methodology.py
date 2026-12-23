@@ -26,13 +26,13 @@ def describe(cfg: BenchmarkConfig) -> out.Methodology:
             ("multiple_practices", "Several practices", "Several current practices are described. "
                                                         "Breadth only, not quality.")),
         coverage=_terms(
-            ("none", "None", "No approved facts."),
-            ("limited", "Limited", f"Fewer than {b.coverage_moderate_units} separate facts."),
-            ("moderate", "Moderate", f"At least {b.coverage_moderate_units} separate facts."),
-            ("good", "Good", f"At least {b.coverage_good_units} separate facts.")),
+            ("none", "None", "No approved findings."),
+            ("limited", "Limited", f"Fewer than {b.coverage_moderate_units} distinct findings."),
+            ("moderate", "Moderate", f"At least {b.coverage_moderate_units} distinct findings."),
+            ("good", "Good", f"At least {b.coverage_good_units} distinct findings.")),
         confidence=_terms(
             ("low", "Low", "Little evidence, or evidence with important limits."),
-            ("medium", "Medium", f"At least {b.confidence_medium_units} full facts from "
+            ("medium", "Medium", f"At least {b.confidence_medium_units} full findings from "
                                  f"{b.confidence_medium_pages} pages."),
             ("high", "High", "Would need independent sources. Not used today.")),
         priority=_terms(

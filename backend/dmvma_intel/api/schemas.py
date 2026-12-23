@@ -472,7 +472,7 @@ class EvidenceStats(BaseModel):
     rejected: int
     awaiting_review: int
     usable: int = Field(description="Approved findings that pass every evidence check")
-    independent_facts: int
+    distinct_findings: int
 
 
 class RecommendationStats(BaseModel):
